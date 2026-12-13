@@ -1,27 +1,27 @@
 {
-  "generated_at": "2026-12-13T14:29:24+00:00",
+  "generated_at": "2026-12-13T14:34:52+00:00",
   "lean_version": "4.36.0",
   "summary": {
     "total_propositions": 7,
     "machine_counts": {
-      "Hypothesis": 2,
+      "Hypothesis": 1,
       "Conditional": 3,
       "Verified": 2,
-      "Disproved": 0
+      "Disproved": 1
     },
     "review_counts": {
       "Unreviewed": 4,
       "Approved": 2,
       "Disputed": 1
     },
-    "disproved_dependency_warnings": 0,
+    "disproved_dependency_warnings": 1,
     "total_users": 5
   },
   "propositions": {
     "Vault.Examples.add_comm_self": {
       "name": "Vault.Examples.add_comm_self",
       "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (n : Nat), Eq (instHAdd.hAdd n n) (instHMul.hMul 2 n)",
+      "type_pretty": "∀ (n : Nat), n + n = 2 * n",
       "author": "dave_solver",
       "solver": "dave_solver",
       "machine_status": "Verified",
@@ -53,10 +53,10 @@
     "Vault.Examples.all_primes_odd": {
       "name": "Vault.Examples.all_primes_odd",
       "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (p : Nat), Vault.Examples.IsPrime p → Eq (instHMod.hMod p 2) 1",
+      "type_pretty": "∀ (p : Nat), Vault.Examples.IsPrime p → p % 2 = 1",
       "author": "dave_solver",
       "solver": null,
-      "machine_status": "Hypothesis",
+      "machine_status": "Disproved",
       "review_status": "Disputed",
       "dispute_state": "confirmed",
       "pagerank": 0.180092,
@@ -68,10 +68,10 @@
       "has_disproved_dependency": false,
       "disproved_dependencies": [],
       "disproof_of": null,
-      "disproved_by": null,
+      "disproved_by": "Vault.Examples.all_primes_odd_disproof",
       "unauthorized_axioms": [],
-      "direct_domino_count": 1,
-      "total_downstream_count": 1,
+      "direct_domino_count": 0,
+      "total_downstream_count": 0,
       "approval_points": 0.0,
       "approval_threshold": 100.0,
       "approvers": {},
@@ -83,7 +83,7 @@
     "Vault.Examples.all_primes_odd_disproof": {
       "name": "Vault.Examples.all_primes_odd_disproof",
       "module": "Vault.Examples.Basic",
-      "type_pretty": "Not (∀ (p : Nat), Vault.Examples.IsPrime p → Eq (instHMod.hMod p 2) 1)",
+      "type_pretty": "¬∀ (p : Nat), Vault.Examples.IsPrime p → p % 2 = 1",
       "author": "carol_auditor",
       "solver": "carol_auditor",
       "machine_status": "Verified",
@@ -95,7 +95,7 @@
       "unresolved_hypotheses": [],
       "has_disproved_dependency": false,
       "disproved_dependencies": [],
-      "disproof_of": null,
+      "disproof_of": "Vault.Examples.all_primes_odd",
       "disproved_by": null,
       "unauthorized_axioms": [],
       "direct_domino_count": 0,
@@ -111,7 +111,7 @@
     "Vault.Examples.consequence_of_false_hyp": {
       "name": "Vault.Examples.consequence_of_false_hyp",
       "module": "Vault.Examples.Basic",
-      "type_pretty": "Vault.Examples.IsPrime 2 → Eq (instHMod.hMod 2 2) 1",
+      "type_pretty": "Vault.Examples.IsPrime 2 → 2 % 2 = 1",
       "author": "dave_solver",
       "solver": null,
       "machine_status": "Conditional",
@@ -122,11 +122,11 @@
         "Vault.Examples.all_primes_odd"
       ],
       "dependents": [],
-      "unresolved_hypotheses": [
+      "unresolved_hypotheses": [],
+      "has_disproved_dependency": true,
+      "disproved_dependencies": [
         "Vault.Examples.all_primes_odd"
       ],
-      "has_disproved_dependency": false,
-      "disproved_dependencies": [],
       "disproof_of": null,
       "disproved_by": null,
       "unauthorized_axioms": [],
@@ -143,7 +143,7 @@
     "Vault.Examples.goldbach_even_gt_two": {
       "name": "Vault.Examples.goldbach_even_gt_two",
       "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (n : Nat),\n  GE.ge n 4 →\n    Eq (instHMod.hMod n 2) 0 →\n      Exists fun p =>\n        Exists fun q => And (Vault.Examples.IsPrime p) (And (Vault.Examples.IsPrime q) (Eq n (instHAdd.hAdd p q)))",
+      "type_pretty": "∀ (n : Nat), n ≥ 4 → n % 2 = 0 → ∃ p q, Vault.Examples.IsPrime p ∧ Vault.Examples.IsPrime q ∧ n = p + q",
       "author": "alice_math",
       "solver": null,
       "machine_status": "Hypothesis",
@@ -177,7 +177,7 @@
     "Vault.Examples.goldbach_sum_three_primes": {
       "name": "Vault.Examples.goldbach_sum_three_primes",
       "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (n : Nat),\n  GE.ge n 7 →\n    Eq (instHMod.hMod n 2) 1 →\n      Exists fun p =>\n        Exists fun q =>\n          Exists fun r =>\n            And (Vault.Examples.IsPrime p)\n              (And (Vault.Examples.IsPrime q)\n                (And (Vault.Examples.IsPrime r) (Eq n (instHAdd.hAdd (instHAdd.hAdd p q) r))))",
+      "type_pretty": "∀ (n : Nat),\n  n ≥ 7 →\n    n % 2 = 1 → ∃ p q r, Vault.Examples.IsPrime p ∧ Vault.Examples.IsPrime q ∧ Vault.Examples.IsPrime r ∧ n = p + q + r",
       "author": "dave_solver",
       "solver": null,
       "machine_status": "Conditional",
@@ -213,7 +213,7 @@
     "Vault.Examples.goldbach_weak_corollary": {
       "name": "Vault.Examples.goldbach_weak_corollary",
       "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (n : Nat),\n  GE.ge n 9 →\n    Eq (instHMod.hMod n 2) 1 →\n      Exists fun p =>\n        Exists fun q =>\n          Exists fun r =>\n            And (Vault.Examples.IsPrime p)\n              (And (Vault.Examples.IsPrime q)\n                (And (Vault.Examples.IsPrime r) (Eq n (instHAdd.hAdd (instHAdd.hAdd p q) r))))",
+      "type_pretty": "∀ (n : Nat),\n  n ≥ 9 →\n    n % 2 = 1 → ∃ p q r, Vault.Examples.IsPrime p ∧ Vault.Examples.IsPrime q ∧ Vault.Examples.IsPrime r ∧ n = p + q + r",
       "author": "dave_solver",
       "solver": null,
       "machine_status": "Conditional",

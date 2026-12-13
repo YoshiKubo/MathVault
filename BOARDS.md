@@ -1,6 +1,6 @@
 # MathVault Boards
 
-> Generated at `2026-12-13T14:29:24+00:00` | Lean `4.36.0` | Total Propositions: **7**
+> Generated at `2026-12-13T14:34:52+00:00` | Lean `4.36.0` | Total Propositions: **7**
 
 ## Overview
 
@@ -8,8 +8,8 @@
 | :--- | :---: | :--- | :---: |
 | `Verified` | 2 | `Approved` | 2 |
 | `Conditional` | 3 | `Unreviewed` | 4 |
-| `Hypothesis` | 2 | `Disputed` | 1 |
-| `Disproved` | 0 | Warnings (Disproved Dep) | 0 |
+| `Hypothesis` | 1 | `Disputed` | 1 |
+| `Disproved` | 1 | Warnings (Disproved Dep) | 1 |
 
 ## 1. Unsolved Board (`Hypothesis` — Sorted by PageRank)
 
@@ -18,7 +18,6 @@ Solving higher-ranked hypotheses unlocks downstream `Conditional` theorems into 
 | Rank | Proposition | Status | PageRank | Direct Domino | Downstream | Author |
 | :---: | :--- | :--- | :---: | :---: | :---: | :--- |
 | 1 | `Vault.Examples.goldbach_even_gt_two` | `[Hypothesis / Approved]` | 0.2504 | 2 | 2 | `alice_math` |
-| 2 | `Vault.Examples.all_primes_odd` | `[Hypothesis / Disputed]` | 0.1801 | 1 | 1 | `dave_solver` |
 
 ## 2. Review Queue Board (`Unreviewed` — Sorted by PageRank)
 
@@ -28,14 +27,15 @@ Propositions awaiting specification review (`Approved` requires multi-reviewer c
 | :---: | :--- | :--- | :---: | :---: | :--- |
 | 1 | `Vault.Examples.goldbach_sum_three_primes` | `[Conditional / Unreviewed]` | 0.1801 | 40 / 100 pt | `dave_solver` |
 | 2 | `Vault.Examples.all_primes_odd_disproof` | `[Verified / Unreviewed]` | 0.0973 | 0 / 100 pt | `carol_auditor` |
-| 3 | `Vault.Examples.consequence_of_false_hyp` | `[Conditional / Unreviewed]` | 0.0973 | 0 / 100 pt | `dave_solver` |
+| 3 | `Vault.Examples.consequence_of_false_hyp` ⚠️ | `[Conditional / Unreviewed]` | 0.0973 | 0 / 100 pt | `dave_solver` |
 | 4 | `Vault.Examples.goldbach_weak_corollary` | `[Conditional / Unreviewed]` | 0.0973 | 0 / 100 pt | `dave_solver` |
 
 ## Alerts: Disproved & Disputed Propositions
 
 | Proposition | Status | Details |
 | :--- | :--- | :--- |
-| `Vault.Examples.all_primes_odd` | `[Hypothesis / Disputed]` | Dispute (confirmed) by `carol_auditor`: p = 2 is prime and even; statement is false |
+| `Vault.Examples.all_primes_odd` | `[Disproved / Disputed]` | Disproved by `Vault.Examples.all_primes_odd_disproof`; Dispute (confirmed) by `carol_auditor`: p = 2 is prime and even; statement is false |
+| `Vault.Examples.consequence_of_false_hyp` | `[Conditional / Unreviewed]` | ⚠️ Depends on disproved proposition: `Vault.Examples.all_primes_odd` |
 
 ## 2-Axis User Leaderboard
 
