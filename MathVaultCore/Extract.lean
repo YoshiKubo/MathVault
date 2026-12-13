@@ -34,28 +34,32 @@ def isTrackedTheorem (prefixStr : String) (name : Name) (info : ConstantInfo) : 
       !hasSubstr s "._"
   | _ => false
 
-def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (root : Name) :
+partial def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (root : Name) :
     Array Name × Bool :=
-  let rec go (todo : List Name) (visited : NameSet) (deps : NameSet) (hasSorry : Bool) :
-      NameSet × Bool :=
+  let rec go (todo : List Name) (visited : NameSet) (depsSet : NameSet) (depsArr : Array Name)
+      (hasSorry : Bool) : Array Name × Bool :=
     match todo with
-    | [] => (deps, hasSorry)
+    | [] => (depsArr, hasSorry)
     | c :: rest =>
       if visited.contains c then
-        go rest visited deps hasSorry
+        go rest visited depsSet depsArr hasSorry
       else
         let visited := visited.insert c
         if c == ``sorryAx then
-          go rest visited deps true
+          go rest visited depsSet depsArr true
         else if c != root && c.toString.startsWith prefixStr then
           match env.find? c with
-          | some (.thmInfo _) => go rest visited (deps.insert c) hasSorry
+          | some (.thmInfo _) =>
+            if depsSet.contains c then
+              go rest visited depsSet depsArr hasSorry
+            else
+              go rest visited (depsSet.insert c) (depsArr.push c) hasSorry
           | some info =>
             let used := match info.value? with
               | some v => v.getUsedConstants.toList
               | none => []
-            go (used ++ rest) visited deps hasSorry
-          | none => go rest visited deps hasSorry
+            go (used ++ rest) visited depsSet depsArr hasSorry
+          | none => go rest visited depsSet depsArr hasSorry
         else
           -- Walk non-Vault local helper constants (e.g. auxiliary lemmas in the same package)
           -- only if they are not standard library internals, to catch hidden sorry in helpers.
@@ -71,14 +75,13 @@ def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (root : N
                 | some v => v.getUsedConstants.toList
                 | none => []
               | none => []
-            go (used ++ rest) visited deps hasSorry
+            go (used ++ rest) visited depsSet depsArr hasSorry
           else
-            go rest visited deps hasSorry
+            go rest visited depsSet depsArr hasSorry
   let initialUsed := match env.find? root with
     | some (.thmInfo tv) => tv.value.getUsedConstants.toList
     | _ => []
-  let (deps, hasSorry) := go initialUsed (NameSet.empty.insert root) NameSet.empty false
-  let depsArr := deps.fold (init := #[]) (fun acc n => acc.push n)
+  let (depsArr, hasSorry) := go initialUsed (NameSet.empty.insert root) NameSet.empty #[] false
   (depsArr.qsort (fun a b => a.toString < b.toString), hasSorry)
 
 def checkDisproofType (env : Environment) (disproofName targetName : Name) : IO Bool := do
@@ -101,6 +104,13 @@ def formatTypePretty (env : Environment) (typeExpr : Expr) : IO String := do
     return fmt.pretty
   let (res, _) ← (action.run').toIO ctx state
   return res
+
+def getAxiomsFor (env : Environment) (declName : Name) : IO (Array String) := do
+  let ctx : Core.Context := { fileName := "<mv-extract>", fileMap := default }
+  let state : Core.State := { env := env }
+  let action : Core.CoreM (Array Name) := Lean.collectAxioms declName
+  let (axNames, _) ← action.toIO ctx state
+  return (axNames.map Name.toString).qsort (· < ·)
 
 def parseArgs (args : List String) : IO (Array Name × Option System.FilePath × String) := do
   let mut mods : Array Name := #[]
@@ -137,8 +147,7 @@ def runExtract (args : List String) : IO UInt32 := do
         | some idx => env.allImportedModuleNames[idx.toNat]?.getD Name.anonymous
         | none => Name.anonymous
       let (deps, hasDirectSorry) := collectDirectSorryAndDeps env prefixStr name
-      let (_, axState) := (CollectAxioms.collect name).run env {}
-      let axioms := (axState.axioms.map Name.toString).qsort (· < ·)
+      let axioms ← getAxiomsFor env name
       let typePretty ← formatTypePretty env info.type
       let disproofTarget : Option Name := disproofMap[name]?
       let disproofValid ← match disproofTarget with
