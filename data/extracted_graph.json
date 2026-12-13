@@ -1,76 +1,77 @@
-{
-  "lean_version": "4.14.0",
-  "vault_prefix": "Vault.",
-  "propositions": [
-    {
-      "name": "Vault.Examples.add_comm_self",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (n : Nat), n + n = 2 * n",
-      "dependencies": [],
-      "axioms": [],
-      "has_direct_sorry": false,
-      "disproof_of": null,
-      "disproof_type_valid": null
-    },
-    {
-      "name": "Vault.Examples.goldbach_even_gt_two",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (n : Nat), n ≥ 4 → n % 2 = 0 → ∃ p q, IsPrime p ∧ IsPrime q ∧ n = p + q",
-      "dependencies": [],
-      "axioms": ["sorryAx"],
-      "has_direct_sorry": true,
-      "disproof_of": null,
-      "disproof_type_valid": null
-    },
-    {
-      "name": "Vault.Examples.goldbach_sum_three_primes",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (n : Nat), n ≥ 7 → n % 2 = 1 → ∃ p q r, IsPrime p ∧ IsPrime q ∧ IsPrime r ∧ n = p + q + r",
-      "dependencies": ["Vault.Examples.goldbach_even_gt_two"],
-      "axioms": ["propext", "sorryAx"],
-      "has_direct_sorry": false,
-      "disproof_of": null,
-      "disproof_type_valid": null
-    },
-    {
-      "name": "Vault.Examples.goldbach_weak_corollary",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (n : Nat), n ≥ 9 → n % 2 = 1 → ∃ p q r, IsPrime p ∧ IsPrime q ∧ IsPrime r ∧ n = p + q + r",
-      "dependencies": ["Vault.Examples.goldbach_sum_three_primes"],
-      "axioms": ["propext", "sorryAx"],
-      "has_direct_sorry": false,
-      "disproof_of": null,
-      "disproof_type_valid": null
-    },
-    {
-      "name": "Vault.Examples.all_primes_odd",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (p : Nat), IsPrime p → p % 2 = 1",
-      "dependencies": [],
-      "axioms": ["sorryAx"],
-      "has_direct_sorry": true,
-      "disproof_of": null,
-      "disproof_type_valid": null
-    },
-    {
-      "name": "Vault.Examples.all_primes_odd_disproof",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "¬∀ (p : Nat), IsPrime p → p % 2 = 1",
-      "dependencies": [],
-      "axioms": ["propext"],
-      "has_direct_sorry": false,
-      "disproof_of": "Vault.Examples.all_primes_odd",
-      "disproof_type_valid": true
-    },
-    {
-      "name": "Vault.Examples.consequence_of_false_hyp",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "IsPrime 2 → 2 % 2 = 1",
-      "dependencies": ["Vault.Examples.all_primes_odd"],
-      "axioms": ["sorryAx"],
-      "has_direct_sorry": false,
-      "disproof_of": null,
-      "disproof_type_valid": null
-    }
-  ]
-}
+{"vault_prefix": "Vault.",
+ "propositions":
+ [{"type_pretty": "∀ (n : Nat), Eq (instHAdd.hAdd n n) (instHMul.hMul 2 n)",
+   "name": "Vault.Examples.add_comm_self",
+   "module": "Vault.Examples.Basic",
+   "has_direct_sorry": false,
+   "disproof_type_valid": null,
+   "disproof_of": null,
+   "dependencies": ["Vault.Examples.add_comm_self._proof_1_1"],
+   "axioms": ["Quot.sound", "propext"]},
+  {"type_pretty":
+   "∀ (p : Nat), Vault.Examples.IsPrime p → Eq (instHMod.hMod p 2) 1",
+   "name": "Vault.Examples.all_primes_odd",
+   "module": "Vault.Examples.Basic",
+   "has_direct_sorry": true,
+   "disproof_type_valid": null,
+   "disproof_of": null,
+   "dependencies": [],
+   "axioms": ["sorryAx"]},
+  {"type_pretty":
+   "Not (∀ (p : Nat), Vault.Examples.IsPrime p → Eq (instHMod.hMod p 2) 1)",
+   "name": "Vault.Examples.all_primes_odd_disproof",
+   "module": "Vault.Examples.Basic",
+   "has_direct_sorry": false,
+   "disproof_type_valid": null,
+   "disproof_of": null,
+   "dependencies":
+   ["Vault.Examples.all_primes_odd_disproof._proof_1_1",
+    "Vault.Examples.all_primes_odd_disproof._proof_1_2",
+    "Vault.Examples.all_primes_odd_disproof._proof_1_3"],
+   "axioms": ["Quot.sound", "propext"]},
+  {"type_pretty": "Vault.Examples.IsPrime 2 → Eq (instHMod.hMod 2 2) 1",
+   "name": "Vault.Examples.consequence_of_false_hyp",
+   "module": "Vault.Examples.Basic",
+   "has_direct_sorry": false,
+   "disproof_type_valid": null,
+   "disproof_of": null,
+   "dependencies": ["Vault.Examples.all_primes_odd"],
+   "axioms": ["sorryAx"]},
+  {"type_pretty":
+   "∀ (n : Nat),\n  GE.ge n 4 →\n    Eq (instHMod.hMod n 2) 0 →\n      Exists fun p =>\n        Exists fun q => And (Vault.Examples.IsPrime p) (And (Vault.Examples.IsPrime q) (Eq n (instHAdd.hAdd p q)))",
+   "name": "Vault.Examples.goldbach_even_gt_two",
+   "module": "Vault.Examples.Basic",
+   "has_direct_sorry": true,
+   "disproof_type_valid": null,
+   "disproof_of": null,
+   "dependencies": [],
+   "axioms": ["sorryAx"]},
+  {"type_pretty":
+   "∀ (n : Nat),\n  GE.ge n 7 →\n    Eq (instHMod.hMod n 2) 1 →\n      Exists fun p =>\n        Exists fun q =>\n          Exists fun r =>\n            And (Vault.Examples.IsPrime p)\n              (And (Vault.Examples.IsPrime q)\n                (And (Vault.Examples.IsPrime r) (Eq n (instHAdd.hAdd (instHAdd.hAdd p q) r))))",
+   "name": "Vault.Examples.goldbach_sum_three_primes",
+   "module": "Vault.Examples.Basic",
+   "has_direct_sorry": false,
+   "disproof_type_valid": null,
+   "disproof_of": null,
+   "dependencies":
+   ["Vault.Examples.goldbach_even_gt_two",
+    "Vault.Examples.goldbach_sum_three_primes._proof_1_1",
+    "Vault.Examples.goldbach_sum_three_primes._proof_1_2",
+    "Vault.Examples.goldbach_sum_three_primes._proof_1_3",
+    "Vault.Examples.goldbach_sum_three_primes._proof_1_4",
+    "Vault.Examples.goldbach_sum_three_primes._proof_1_5",
+    "Vault.Examples.goldbach_sum_three_primes._proof_1_6",
+    "Vault.Examples.goldbach_sum_three_primes._proof_1_7"],
+   "axioms": ["Quot.sound", "propext", "sorryAx"]},
+  {"type_pretty":
+   "∀ (n : Nat),\n  GE.ge n 9 →\n    Eq (instHMod.hMod n 2) 1 →\n      Exists fun p =>\n        Exists fun q =>\n          Exists fun r =>\n            And (Vault.Examples.IsPrime p)\n              (And (Vault.Examples.IsPrime q)\n                (And (Vault.Examples.IsPrime r) (Eq n (instHAdd.hAdd (instHAdd.hAdd p q) r))))",
+   "name": "Vault.Examples.goldbach_weak_corollary",
+   "module": "Vault.Examples.Basic",
+   "has_direct_sorry": false,
+   "disproof_type_valid": null,
+   "disproof_of": null,
+   "dependencies":
+   ["Vault.Examples.goldbach_sum_three_primes",
+    "Vault.Examples.goldbach_weak_corollary._proof_1_1"],
+   "axioms": ["Quot.sound", "propext", "sorryAx"]}],
+ "lean_version": "4.36.0"}
