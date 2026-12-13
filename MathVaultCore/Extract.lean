@@ -49,16 +49,17 @@ partial def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (
           go rest visited depsSet depsArr true
         else if c != root && c.toString.startsWith prefixStr then
           match env.find? c with
-          | some (.thmInfo _) =>
-            if depsSet.contains c then
-              go rest visited depsSet depsArr hasSorry
-            else
-              go rest visited (depsSet.insert c) (depsArr.push c) hasSorry
           | some info =>
-            let used := match info.value? with
-              | some v => v.getUsedConstants.toList
-              | none => []
-            go (used ++ rest) visited depsSet depsArr hasSorry
+            if isTrackedTheorem prefixStr c info then
+              if depsSet.contains c then
+                go rest visited depsSet depsArr hasSorry
+              else
+                go rest visited (depsSet.insert c) (depsArr.push c) hasSorry
+            else
+              let used := match info.value? with
+                | some v => v.getUsedConstants.toList
+                | none => []
+              go (used ++ rest) visited depsSet depsArr hasSorry
           | none => go rest visited depsSet depsArr hasSorry
         else
           -- Walk non-Vault local helper constants (e.g. auxiliary lemmas in the same package)
@@ -133,11 +134,19 @@ def parseArgs (args : List String) : IO (Array Name × Option System.FilePath ×
     mods := #[`Vault]
   return (mods, outPath, prefixStr)
 
+unsafe def importVaultEnvImpl (imports : Array Import) : IO Environment := do
+  enableInitializersExecution
+  importModules imports {} (trustLevel := 1024) (loadExts := true)
+
+@[implemented_by importVaultEnvImpl]
+def importVaultEnv (imports : Array Import) : IO Environment :=
+  importModules imports {} (trustLevel := 1024)
+
 def runExtract (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let (mods, outPath, prefixStr) ← parseArgs args
   let imports := mods.map fun m => { module := m : Import }
-  let env ← importModules imports {} (trustLevel := 1024)
+  let env ← importVaultEnv imports
   let disproofMap := mvDisproofExt.getState env
 
   let mut records : Array PropRecord := #[]
