@@ -10,7 +10,7 @@ rev = "v4.14.0"
 [[require]]
 name = "lean4lean"
 git = "https://github.com/digama0/lean4lean.git"
-rev = "main"
+rev = "master"
 
 [[require]]
 name = "lean4export"
