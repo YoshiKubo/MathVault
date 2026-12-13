@@ -136,7 +136,7 @@ def runExtract (args : List String) : IO UInt32 := do
       let (_, axState) := (CollectAxioms.collect name).run env {}
       let axioms := axState.axioms.toArray.map (·.toString) |>.qsort (· < ·)
       let typePretty ← formatTypePretty env info.type
-      let disproofTarget := disproofMap.get? name
+      let disproofTarget := disproofMap[name]?
       let disproofValid ← match disproofTarget with
         | some target =>
           let ok ← checkDisproofType env name target
