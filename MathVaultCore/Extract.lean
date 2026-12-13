@@ -22,13 +22,16 @@ structure ExtractOutput where
   propositions : Array PropRecord
   deriving ToJson
 
+def hasSubstr (s sub : String) : Bool :=
+  (s.splitOn sub).length > 1
+
 def isTrackedTheorem (prefixStr : String) (name : Name) (info : ConstantInfo) : Bool :=
   match info with
   | .thmInfo _ =>
     let s := name.toString
     s.startsWith prefixStr &&
-      !s.containsSubstr "_private" &&
-      !s.containsSubstr "._"
+      !hasSubstr s "_private" &&
+      !hasSubstr s "._"
   | _ => false
 
 def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (root : Name) :
@@ -75,7 +78,8 @@ def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (root : N
     | some (.thmInfo tv) => tv.value.getUsedConstants.toList
     | _ => []
   let (deps, hasSorry) := go initialUsed (NameSet.empty.insert root) NameSet.empty false
-  (deps.toArray.qsort (fun a b => a.toString < b.toString), hasSorry)
+  let depsArr := deps.fold (init := #[]) (fun acc n => acc.push n)
+  (depsArr.qsort (fun a b => a.toString < b.toString), hasSorry)
 
 def checkDisproofType (env : Environment) (disproofName targetName : Name) : IO Bool := do
   match env.find? disproofName, env.find? targetName with
@@ -134,9 +138,9 @@ def runExtract (args : List String) : IO UInt32 := do
         | none => Name.anonymous
       let (deps, hasDirectSorry) := collectDirectSorryAndDeps env prefixStr name
       let (_, axState) := (CollectAxioms.collect name).run env {}
-      let axioms := axState.axioms.toArray.map (·.toString) |>.qsort (· < ·)
+      let axioms := (axState.axioms.map Name.toString).qsort (· < ·)
       let typePretty ← formatTypePretty env info.type
-      let disproofTarget := disproofMap[name]?
+      let disproofTarget : Option Name := disproofMap[name]?
       let disproofValid ← match disproofTarget with
         | some target =>
           let ok ← checkDisproofType env name target
@@ -146,10 +150,10 @@ def runExtract (args : List String) : IO UInt32 := do
         name := name.toString
         module := modName.toString
         type_pretty := typePretty
-        dependencies := deps.map (·.toString)
+        dependencies := deps.map Name.toString
         axioms := axioms
         has_direct_sorry := hasDirectSorry
-        disproof_of := disproofTarget.map (·.toString)
+        disproof_of := disproofTarget.map Name.toString
         disproof_type_valid := disproofValid
       }
 
