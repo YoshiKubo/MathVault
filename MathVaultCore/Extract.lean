@@ -1,0 +1,175 @@
+import Lean
+import MathVaultCore.Attributes
+
+namespace MathVaultCore.Extract
+
+open Lean
+
+structure PropRecord where
+  name : String
+  module : String
+  type_pretty : String
+  dependencies : Array String
+  axioms : Array String
+  has_direct_sorry : Bool
+  disproof_of : Option String
+  disproof_type_valid : Option Bool
+  deriving ToJson
+
+structure ExtractOutput where
+  lean_version : String
+  vault_prefix : String
+  propositions : Array PropRecord
+  deriving ToJson
+
+def isTrackedTheorem (prefixStr : String) (name : Name) (info : ConstantInfo) : Bool :=
+  match info with
+  | .thmInfo _ =>
+    let s := name.toString
+    s.startsWith prefixStr &&
+      !s.containsSubstr "_private" &&
+      !s.containsSubstr "._"
+  | _ => false
+
+def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (root : Name) :
+    Array Name × Bool :=
+  let rec go (todo : List Name) (visited : NameSet) (deps : NameSet) (hasSorry : Bool) :
+      NameSet × Bool :=
+    match todo with
+    | [] => (deps, hasSorry)
+    | c :: rest =>
+      if visited.contains c then
+        go rest visited deps hasSorry
+      else
+        let visited := visited.insert c
+        if c == ``sorryAx then
+          go rest visited deps true
+        else if c != root && c.toString.startsWith prefixStr then
+          match env.find? c with
+          | some (.thmInfo _) => go rest visited (deps.insert c) hasSorry
+          | some info =>
+            let used := match info.value? with
+              | some v => v.getUsedConstants.toList
+              | none => []
+            go (used ++ rest) visited deps hasSorry
+          | none => go rest visited deps hasSorry
+        else
+          -- Walk non-Vault local helper constants (e.g. auxiliary lemmas in the same package)
+          -- only if they are not standard library internals, to catch hidden sorry in helpers.
+          let isLocal := match env.getModuleIdxFor? c with
+            | some modIdx =>
+              let modName := env.allImportedModuleNames[modIdx.toNat]?.getD Name.anonymous
+              modName.toString.startsWith "Vault" || modName.toString.startsWith "MathVaultCore"
+            | none => true
+          if c != root && isLocal then
+            let used := match env.find? c with
+              | some info =>
+                match info.value? with
+                | some v => v.getUsedConstants.toList
+                | none => []
+              | none => []
+            go (used ++ rest) visited deps hasSorry
+          else
+            go rest visited deps hasSorry
+  let initialUsed := match env.find? root with
+    | some (.thmInfo tv) => tv.value.getUsedConstants.toList
+    | _ => []
+  let (deps, hasSorry) := go initialUsed (NameSet.empty.insert root) NameSet.empty false
+  (deps.toArray.qsort (fun a b => a.toString < b.toString), hasSorry)
+
+def checkDisproofType (env : Environment) (disproofName targetName : Name) : IO Bool := do
+  match env.find? disproofName, env.find? targetName with
+  | some dInfo, some tInfo =>
+    let ctx : Core.Context := { fileName := "<mv-extract>", fileMap := default }
+    let state : Core.State := { env := env }
+    let metaAction : Meta.MetaM Bool := do
+      let expectedNeg ← Meta.mkAppM ``Not #[tInfo.type]
+      Meta.isDefEq dInfo.type expectedNeg
+    let (res, _) ← (metaAction.run').toIO ctx state
+    return res
+  | _, _ => return false
+
+def formatTypePretty (env : Environment) (typeExpr : Expr) : IO String := do
+  let ctx : Core.Context := { fileName := "<mv-extract>", fileMap := default }
+  let state : Core.State := { env := env }
+  let action : Meta.MetaM String := do
+    let fmt ← Meta.ppExpr typeExpr
+    return fmt.pretty
+  let (res, _) ← (action.run').toIO ctx state
+  return res
+
+def parseArgs (args : List String) : IO (Array Name × Option System.FilePath × String) := do
+  let mut mods : Array Name := #[]
+  let mut outPath : Option System.FilePath := none
+  let mut prefixStr : String := "Vault."
+  let mut rest := args
+  while !rest.isEmpty do
+    match rest with
+    | "--output" :: path :: tail =>
+      outPath := some ⟨path⟩
+      rest := tail
+    | "--prefix" :: p :: tail =>
+      prefixStr := p
+      rest := tail
+    | modStr :: tail =>
+      mods := mods.push modStr.toName
+      rest := tail
+    | [] => break
+  if mods.isEmpty then
+    mods := #[`Vault]
+  return (mods, outPath, prefixStr)
+
+def runExtract (args : List String) : IO UInt32 := do
+  initSearchPath (← findSysroot)
+  let (mods, outPath, prefixStr) ← parseArgs args
+  let imports := mods.map fun m => { module := m : Import }
+  let env ← importModules imports {} (trustLevel := 1024)
+  let disproofMap := mvDisproofExt.getState env
+
+  let mut records : Array PropRecord := #[]
+  for (name, info) in env.constants.toList do
+    if isTrackedTheorem prefixStr name info then
+      let modName := match env.getModuleIdxFor? name with
+        | some idx => env.allImportedModuleNames[idx.toNat]?.getD Name.anonymous
+        | none => Name.anonymous
+      let (deps, hasDirectSorry) := collectDirectSorryAndDeps env prefixStr name
+      let (_, axState) := (CollectAxioms.collect name).run env {}
+      let axioms := axState.axioms.toArray.map (·.toString) |>.qsort (· < ·)
+      let typePretty ← formatTypePretty env info.type
+      let disproofTarget := disproofMap.get? name
+      let disproofValid ← match disproofTarget with
+        | some target =>
+          let ok ← checkDisproofType env name target
+          pure (some ok)
+        | none => pure none
+      records := records.push {
+        name := name.toString
+        module := modName.toString
+        type_pretty := typePretty
+        dependencies := deps.map (·.toString)
+        axioms := axioms
+        has_direct_sorry := hasDirectSorry
+        disproof_of := disproofTarget.map (·.toString)
+        disproof_type_valid := disproofValid
+      }
+
+  let sortedRecords := records.qsort (fun a b => a.name < b.name)
+  let payload : ExtractOutput := {
+    lean_version := Lean.versionString
+    vault_prefix := prefixStr
+    propositions := sortedRecords
+  }
+  let jsonStr := (toJson payload).pretty
+  match outPath with
+  | some path =>
+    if let some parent := path.parent then
+      IO.FS.createDirAll parent
+    IO.FS.writeFile path (jsonStr ++ "\n")
+  | none =>
+    IO.println jsonStr
+  return 0
+
+end MathVaultCore.Extract
+
+def main (args : List String) : IO UInt32 :=
+  MathVaultCore.Extract.runExtract args

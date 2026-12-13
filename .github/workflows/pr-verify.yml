@@ -1,0 +1,90 @@
+name: PR Multi-Kernel Verification
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  verify:
+    runs-on: ${{ vars.MATHVAULT_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup uv & Python
+        uses: astral-sh/setup-uv@v4
+
+      - name: Install Python dependencies
+        run: uv sync --frozen || uv sync
+
+      - name: Check contributor PR path policy
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+        run: |
+          CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          uv run mathvault check-pr-paths --files $CHANGED --labels $PR_LABELS
+
+      - name: Install elan & Lean 4 toolchain
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Lake & Mathlib artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            .lake/packages
+            .lake/build
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}
+          restore-keys: |
+            lake-${{ runner.os }}-
+
+      - name: Fetch Mathlib prebuilt cache
+        run: lake exe cache get || true
+
+      - name: Setup Rust & Build nanoda kernel
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache & build nanoda
+        run: |
+          mkdir -p nanoda_bin
+          if [ ! -x nanoda_bin/nanoda ]; then
+            git clone --depth 1 https://github.com/ammkrn/nanoda_bin.git /tmp/nanoda_src
+            cargo build --release --manifest-path /tmp/nanoda_src/Cargo.toml
+            cp /tmp/nanoda_src/target/release/nanoda_bin nanoda_bin/nanoda
+          fi
+          echo "$PWD/nanoda_bin" >> "$GITHUB_PATH"
+
+      - name: Build Lean kernels (lean4lean, lean4export, mv-extract)
+        run: |
+          lake build lean4lean lean4export mv-extract
+
+      - name: Run Multi-Kernel Verification (Lean 4 + lean4lean + nanoda + Axiom Audit)
+        id: verify
+        run: |
+          uv run mathvault verify --output /tmp/extracted_graph.json | tee /tmp/verify_report.txt
+
+      - name: Comment verification summary on PR
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.existsSync('/tmp/verify_report.txt')
+              ? fs.readFileSync('/tmp/verify_report.txt', 'utf8')
+              : 'Verification step did not produce a report.';
+            const status = '${{ job.status }}' === 'success' ? '✅ Passed' : '❌ Failed';
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `### MathVault Multi-Kernel Verification: ${status}\n\n\`\`\`\n${report.slice(0, 4000)}\n\`\`\``
+            });
