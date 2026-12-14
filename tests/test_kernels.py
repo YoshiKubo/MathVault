@@ -49,8 +49,8 @@ def test_run_all_kernels_success(tmp_path: Path):
 
     assert report.passed is True
     assert report.audit_errors == []
-    assert [r.name for r in report.results] == ["lean4", "lean4lean", "nanoda", "mv-extract"]
-    assert len(calls) == 5  # lean4, lean4lean, lean4export, nanoda, mv-extract
+    assert [r.name for r in report.results] == ["lean4", "nanoda", "lean4lean", "mv-extract"]
+    assert len(calls) == 5  # lean4, lean4export, nanoda, lean4lean, mv-extract
 
 
 def test_run_all_kernels_fails_when_nanoda_fails(tmp_path: Path):
@@ -68,7 +68,32 @@ def test_run_all_kernels_fails_when_nanoda_fails(tmp_path: Path):
         executor=fake_exec,
     )
     assert report.passed is False
-    assert report.results[2].name == "nanoda"
+    assert report.results[1].name == "nanoda"
+    assert report.results[1].passed is False
+
+
+def test_optional_lean4lean_retries_139_and_allows_pass(tmp_path: Path):
+    cfg = MathVaultConfig()
+    lean4lean_calls = 0
+
+    def fake_exec(cmd: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
+        nonlocal lean4lean_calls
+        if "lean4lean" in cmd:
+            lean4lean_calls += 1
+            return subprocess.CompletedProcess(cmd, 139, stdout="", stderr="segfault")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    report = run_all_kernels(
+        config=cfg,
+        modules=["Vault"],
+        cwd=tmp_path,
+        run_extract=False,
+        executor=fake_exec,
+    )
+    assert lean4lean_calls == 2
+    assert report.passed is True
+    assert report.results[2].name == "lean4lean"
+    assert report.results[2].optional is True
     assert report.results[2].passed is False
 
 

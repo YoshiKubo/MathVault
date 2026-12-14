@@ -80,7 +80,12 @@ def main(argv: list[str] | None = None) -> int:
             run_extract=not args.no_extract,
         )
         for res in report.results:
-            status = "PASS" if res.passed else "FAIL"
+            if res.passed:
+                status = "PASS"
+            elif res.optional:
+                status = "WARN (optional)"
+            else:
+                status = "FAIL"
             print(f"[{status}] {res.name} ({res.duration_seconds:.2f}s): {res.message}")
             if not res.passed:
                 detail = (res.stderr or res.stdout).strip()

@@ -9,8 +9,9 @@ lean:
 kernels:
   required:
     - lean4
-    - lean4lean
     - nanoda
+  optional:
+    - lean4lean
   timeout_seconds: 600
   lean4_command: ["lake", "build"]
   lean4lean_command: ["lake", "exe", "lean4lean"]

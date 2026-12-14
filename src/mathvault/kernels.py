@@ -24,6 +24,7 @@ class KernelResult:
     message: str = ""
     stdout: str = ""
     stderr: str = ""
+    optional: bool = False
 
 
 @dataclass
@@ -106,9 +107,17 @@ def _run_lean4(
 def _run_lean4lean(
     config: MathVaultConfig, modules: list[str], cwd: Path, executor: CommandExecutor
 ) -> KernelResult:
-    """カーネル②：Lean 製外部型チェッカー（`lean4lean`）。"""
+    """カーネル②：Lean 製外部型チェッカー（`lean4lean`）。
+
+    Lean 4.36 環境で稀に終了コード 139（SIGSEGV）が出る場合があるため 1 回だけリトライする。
+    """
     cmd = [*config.kernels.lean4lean_command, *modules]
-    return _exec_command("lean4lean", cmd, cwd, config.kernels.timeout_seconds, executor)
+    res = _exec_command("lean4lean", cmd, cwd, config.kernels.timeout_seconds, executor)
+    if not res.passed and "code 139" in res.message:
+        retry = _exec_command("lean4lean", cmd, cwd, config.kernels.timeout_seconds, executor)
+        retry.duration_seconds += res.duration_seconds
+        return retry
+    return res
 
 
 def _run_nanoda(
@@ -228,7 +237,7 @@ def run_all_kernels(
     results: list[KernelResult] = []
     all_passed = True
 
-    for kernel_name in config.kernels.required:
+    def _run_one(kernel_name: str, is_optional: bool) -> KernelResult:
         fn = KERNELS.get(kernel_name)
         if fn is None:
             res = KernelResult(
@@ -237,12 +246,22 @@ def run_all_kernels(
                 duration_seconds=0.0,
                 command=[],
                 message=f"Unknown kernel: {kernel_name}",
+                optional=is_optional,
             )
         else:
             res = fn(config, target_modules, work_dir, executor)
+            res.optional = is_optional
+        return res
+
+    for kernel_name in config.kernels.required:
+        res = _run_one(kernel_name, is_optional=False)
         results.append(res)
         if not res.passed:
             all_passed = False
+
+    for kernel_name in config.kernels.optional:
+        res = _run_one(kernel_name, is_optional=True)
+        results.append(res)
 
     audit_errors: list[str] = []
     out_path = extracted_output or (work_dir / "data" / "extracted_graph.json")

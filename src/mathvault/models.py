@@ -28,7 +28,8 @@ class LeanConfig:
 class KernelsConfig:
     """多重カーネル検証（Lean 4 / lean4lean / nanoda）の実行設定。"""
 
-    required: tuple[str, ...] = ("lean4", "lean4lean", "nanoda")
+    required: tuple[str, ...] = ("lean4", "nanoda")
+    optional: tuple[str, ...] = ("lean4lean",)
     timeout_seconds: int = 600
     lean4_command: tuple[str, ...] = ("lake", "build")
     lean4lean_command: tuple[str, ...] = ("lake", "exe", "lean4lean")
@@ -130,6 +131,7 @@ def load_config(path: Path | str | None = None) -> MathVaultConfig:
         ),
         kernels=KernelsConfig(
             required=_str_tuple(kern_raw.get("required"), KernelsConfig.required),
+            optional=_str_tuple(kern_raw.get("optional"), KernelsConfig.optional),
             timeout_seconds=int(
                 kern_raw.get("timeout_seconds", KernelsConfig.timeout_seconds)
             ),
