@@ -1,16 +1,11 @@
-{
-  "lean_version": "4.36.0",
-  "vault_prefix": "Vault.",
-  "propositions": [
-    {
-      "name": "Vault.Init.add_comm_self",
-      "module": "Vault.Init",
-      "type_pretty": "∀ (n : Nat), n + n = 2 * n",
-      "dependencies": [],
-      "axioms": ["Quot.sound", "propext"],
-      "has_direct_sorry": false,
-      "disproof_of": null,
-      "disproof_type_valid": null
-    }
-  ]
-}
+{"vault_prefix": "Vault.",
+ "propositions":
+ [{"type_pretty": "∀ (n : Nat), Eq (instHAdd.hAdd n n) (instHMul.hMul 2 n)",
+   "name": "Vault.Init.add_comm_self",
+   "module": "Vault.Init",
+   "has_direct_sorry": false,
+   "disproof_type_valid": null,
+   "disproof_of": null,
+   "dependencies": [],
+   "axioms": ["Quot.sound", "propext"]}],
+ "lean_version": "4.36.0"}

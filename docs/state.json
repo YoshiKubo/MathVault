@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14T18:07:30+00:00",
+  "generated_at": "2026-12-14T18:15:57+00:00",
   "lean_version": "4.36.0",
   "summary": {
     "total_propositions": 1,
@@ -21,7 +21,7 @@
     "Vault.Init.add_comm_self": {
       "name": "Vault.Init.add_comm_self",
       "module": "Vault.Init",
-      "type_pretty": "∀ (n : Nat), n + n = 2 * n",
+      "type_pretty": "∀ (n : Nat), Eq (instHAdd.hAdd n n) (instHMul.hMul 2 n)",
       "author": "YoshiKubo",
       "solver": "YoshiKubo",
       "machine_status": "Verified",
