@@ -1,4 +1,4 @@
-"""Pluggable multi-kernel verification runner (Lean 4, lean4lean, nanoda, axiom audit)."""
+"""Multi-kernel verification runner (Lean 4, lean4lean, nanoda, axiom audit)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import json
 import subprocess
 import tempfile
 import time
-from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -52,20 +51,6 @@ def default_executor(
     )
 
 
-class KernelRunner(ABC):
-    name: str
-
-    @abstractmethod
-    def run(
-        self,
-        config: MathVaultConfig,
-        modules: list[str],
-        cwd: Path,
-        executor: CommandExecutor,
-    ) -> KernelResult:
-        raise NotImplementedError
-
-
 def _exec_command(
     name: str,
     cmd: list[str],
@@ -77,134 +62,73 @@ def _exec_command(
     try:
         proc = executor(cmd, cwd, timeout)
     except FileNotFoundError as exc:
-        elapsed = time.monotonic() - start
         return KernelResult(
             name=name,
             passed=False,
-            duration_seconds=elapsed,
+            duration_seconds=time.monotonic() - start,
             command=cmd,
             message=f"Executable not found: {exc}",
         )
     except subprocess.TimeoutExpired:
-        elapsed = time.monotonic() - start
         return KernelResult(
             name=name,
             passed=False,
-            duration_seconds=elapsed,
+            duration_seconds=time.monotonic() - start,
             command=cmd,
             message=f"Timed out after {timeout}s",
         )
-    elapsed = time.monotonic() - start
     passed = proc.returncode == 0
-    msg = "OK" if passed else f"Exited with code {proc.returncode}"
     return KernelResult(
         name=name,
         passed=passed,
-        duration_seconds=elapsed,
+        duration_seconds=time.monotonic() - start,
         command=cmd,
-        message=msg,
+        message="OK" if passed else f"Exited with code {proc.returncode}",
         stdout=proc.stdout[-4000:],
         stderr=proc.stderr[-4000:],
     )
 
 
-class Lean4KernelRunner(KernelRunner):
-    name = "lean4"
+def _run_lean4(
+    config: MathVaultConfig, modules: list[str], cwd: Path, executor: CommandExecutor
+) -> KernelResult:
+    cmd = [*config.kernels.lean4_command, *modules]
+    return _exec_command("lean4", cmd, cwd, config.kernels.timeout_seconds, executor)
 
-    def run(
-        self,
-        config: MathVaultConfig,
-        modules: list[str],
-        cwd: Path,
-        executor: CommandExecutor,
-    ) -> KernelResult:
-        cmd = [*config.kernels.lean4_command, *modules]
-        return _exec_command(
-            self.name, cmd, cwd, config.kernels.timeout_seconds, executor
+
+def _run_lean4lean(
+    config: MathVaultConfig, modules: list[str], cwd: Path, executor: CommandExecutor
+) -> KernelResult:
+    cmd = [*config.kernels.lean4lean_command, *modules]
+    return _exec_command("lean4lean", cmd, cwd, config.kernels.timeout_seconds, executor)
+
+
+def _run_nanoda(
+    config: MathVaultConfig, modules: list[str], cwd: Path, executor: CommandExecutor
+) -> KernelResult:
+    timeout = config.kernels.timeout_seconds
+    export_res = _exec_command(
+        "nanoda", [*config.kernels.lean4export_command, *modules], cwd, timeout, executor
+    )
+    if not export_res.passed:
+        export_res.message = f"lean4export failed: {export_res.message}"
+        return export_res
+
+    with tempfile.TemporaryDirectory(prefix="mathvault-nanoda-") as tmpdir:
+        export_path = Path(tmpdir) / "vault.export"
+        export_path.write_text(export_res.stdout, encoding="utf-8")
+        nanoda_res = _exec_command(
+            "nanoda", [*config.kernels.nanoda_command, str(export_path)], cwd, timeout, executor
         )
+        nanoda_res.duration_seconds += export_res.duration_seconds
+        return nanoda_res
 
 
-class Lean4LeanKernelRunner(KernelRunner):
-    name = "lean4lean"
-
-    def run(
-        self,
-        config: MathVaultConfig,
-        modules: list[str],
-        cwd: Path,
-        executor: CommandExecutor,
-    ) -> KernelResult:
-        target_mods = modules or [config.lean.default_module]
-        cmd = [*config.kernels.lean4lean_command, *target_mods]
-        return _exec_command(
-            self.name, cmd, cwd, config.kernels.timeout_seconds, executor
-        )
-
-
-class NanodaKernelRunner(KernelRunner):
-    name = "nanoda"
-
-    def run(
-        self,
-        config: MathVaultConfig,
-        modules: list[str],
-        cwd: Path,
-        executor: CommandExecutor,
-    ) -> KernelResult:
-        target_mods = modules or [config.lean.default_module]
-        start = time.monotonic()
-        with tempfile.TemporaryDirectory(prefix="mathvault-nanoda-") as tmpdir:
-            export_path = Path(tmpdir) / "vault.export"
-            export_cmd = [*config.kernels.lean4export_command, *target_mods]
-            try:
-                export_proc = executor(export_cmd, cwd, config.kernels.timeout_seconds)
-            except FileNotFoundError as exc:
-                return KernelResult(
-                    name=self.name,
-                    passed=False,
-                    duration_seconds=time.monotonic() - start,
-                    command=export_cmd,
-                    message=f"lean4export executable not found: {exc}",
-                )
-            except subprocess.TimeoutExpired:
-                return KernelResult(
-                    name=self.name,
-                    passed=False,
-                    duration_seconds=time.monotonic() - start,
-                    command=export_cmd,
-                    message=f"lean4export timed out after {config.kernels.timeout_seconds}s",
-                )
-
-            if export_proc.returncode != 0:
-                return KernelResult(
-                    name=self.name,
-                    passed=False,
-                    duration_seconds=time.monotonic() - start,
-                    command=export_cmd,
-                    message=f"lean4export failed with code {export_proc.returncode}",
-                    stdout=export_proc.stdout[-4000:],
-                    stderr=export_proc.stderr[-4000:],
-                )
-
-            export_path.write_text(export_proc.stdout, encoding="utf-8")
-            nanoda_cmd = [*config.kernels.nanoda_command, str(export_path)]
-            res = _exec_command(
-                self.name,
-                nanoda_cmd,
-                cwd,
-                config.kernels.timeout_seconds,
-                executor,
-            )
-            res.duration_seconds = time.monotonic() - start
-            return res
-
-
-def build_kernel_registry() -> dict[str, KernelRunner]:
-    return {
-        "lean4": Lean4KernelRunner(),
-        "lean4lean": Lean4LeanKernelRunner(),
-        "nanoda": NanodaKernelRunner(),
-    }
+KERNELS = {
+    "lean4": _run_lean4,
+    "lean4lean": _run_lean4lean,
+    "nanoda": _run_nanoda,
+}
 
 
 def audit_extracted_graph(
@@ -241,26 +165,21 @@ def run_all_kernels(
     """Execute all configured kernels and optionally run `mv-extract` + axiom audit."""
     work_dir = cwd or Path.cwd()
     target_modules = modules or [config.lean.default_module]
-    registry = build_kernel_registry()
-
     results: list[KernelResult] = []
     all_passed = True
 
     for kernel_name in config.kernels.required:
-        runner = registry.get(kernel_name)
-        if runner is None:
-            results.append(
-                KernelResult(
-                    name=kernel_name,
-                    passed=False,
-                    duration_seconds=0.0,
-                    command=[],
-                    message=f"Unknown kernel: {kernel_name}",
-                )
+        fn = KERNELS.get(kernel_name)
+        if fn is None:
+            res = KernelResult(
+                name=kernel_name,
+                passed=False,
+                duration_seconds=0.0,
+                command=[],
+                message=f"Unknown kernel: {kernel_name}",
             )
-            all_passed = False
-            continue
-        res = runner.run(config, target_modules, work_dir, executor)
+        else:
+            res = fn(config, target_modules, work_dir, executor)
         results.append(res)
         if not res.passed:
             all_passed = False
@@ -270,11 +189,7 @@ def run_all_kernels(
     if run_extract and all_passed:
         extract_cmd = ["lake", "exe", "mv-extract", *target_modules, "--output", str(out_path)]
         extract_res = _exec_command(
-            "mv-extract",
-            extract_cmd,
-            work_dir,
-            config.kernels.timeout_seconds,
-            executor,
+            "mv-extract", extract_cmd, work_dir, config.kernels.timeout_seconds, executor
         )
         results.append(extract_res)
         if not extract_res.passed:

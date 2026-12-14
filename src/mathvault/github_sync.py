@@ -6,7 +6,6 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import Any
 
 import httpx
 
@@ -158,33 +157,22 @@ def sync_github_reviews(
 
                 # Fallback for bare APPROVED / CHANGES_REQUESTED on PRs naming Vault.*
                 if not parsed and default_prop:
-                    if state == "APPROVED":
+                    action_info = {
+                        "APPROVED": (ReviewAction.APPROVE, "gh-pra"),
+                        "CHANGES_REQUESTED": (ReviewAction.DISPUTE, "gh-prc"),
+                    }.get(state)
+                    if action_info and (state == "APPROVED" or body.strip()):
+                        action, prefix = action_info
                         digest = hashlib.sha256(
-                            f"pr-rev:{rev_id}:{user}:{default_prop}".encode()
+                            f"{prefix}:{rev_id}:{user}:{default_prop}".encode()
                         ).hexdigest()[:12]
                         collected.append(
                             ReviewEvent(
-                                event_id=f"gh-pra-{rev_id}-{digest}",
+                                event_id=f"{prefix}-{rev_id}-{digest}",
                                 timestamp=submitted_at,
                                 actor=user,
                                 proposition=default_prop,
-                                action=ReviewAction.APPROVE,
-                                reason=body.strip(),
-                                source=rev.get("html_url")
-                                or f"pr_review:{pr_number}:{rev_id}",
-                            )
-                        )
-                    elif state == "CHANGES_REQUESTED" and body.strip():
-                        digest = hashlib.sha256(
-                            f"pr-cr:{rev_id}:{user}:{default_prop}".encode()
-                        ).hexdigest()[:12]
-                        collected.append(
-                            ReviewEvent(
-                                event_id=f"gh-prc-{rev_id}-{digest}",
-                                timestamp=submitted_at,
-                                actor=user,
-                                proposition=default_prop,
-                                action=ReviewAction.DISPUTE,
+                                action=action,
                                 reason=body.strip(),
                                 source=rev.get("html_url")
                                 or f"pr_review:{pr_number}:{rev_id}",
@@ -195,7 +183,3 @@ def sync_github_reviews(
             http.close()
 
     return append_review_events(reviews_path, collected)
-
-
-def load_raw_json(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))

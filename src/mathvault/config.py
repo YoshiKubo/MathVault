@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import yaml
+
+T = TypeVar("T")
 
 
 @dataclass(slots=True)
@@ -72,152 +74,38 @@ class MathVaultConfig:
     security: SecurityConfig = field(default_factory=SecurityConfig)
 
 
-def _as_tuple(value: Any, default: tuple[str, ...]) -> tuple[str, ...]:
-    if value is None:
-        return default
-    return tuple(str(item) for item in value)
+def _from_mapping(cls: type[T], data: dict[str, Any] | None) -> T:
+    """Instantiate a dataclass from a YAML dict, coercing types against its defaults."""
+    defaults = cls()
+    if not data:
+        return defaults
+    kwargs: dict[str, Any] = {}
+    for f in fields(cls):  # type: ignore[arg-type]
+        if f.name not in data or data[f.name] is None:
+            continue
+        default = getattr(defaults, f.name)
+        val = data[f.name]
+        if isinstance(default, tuple):
+            kwargs[f.name] = tuple(str(x) for x in val)
+        elif isinstance(default, float):
+            kwargs[f.name] = float(val)
+        elif isinstance(default, int):
+            kwargs[f.name] = int(val)
+        else:
+            kwargs[f.name] = str(val)
+    return cls(**kwargs)
 
 
 def load_config(path: Path | str | None = None) -> MathVaultConfig:
     """Load MathVaultConfig from a YAML file, falling back to defaults if omitted."""
-    if path is None:
+    if path is None or not Path(path).exists():
         return MathVaultConfig()
-    cfg_path = Path(path)
-    if not cfg_path.exists():
-        return MathVaultConfig()
-    raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
-
-    lean_raw = raw.get("lean", {})
-    kernels_raw = raw.get("kernels", {})
-    pr_raw = raw.get("pagerank", {})
-    rev_raw = raw.get("review", {})
-    score_raw = raw.get("scoring", {})
-    sec_raw = raw.get("security", {})
-
+    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     return MathVaultConfig(
-        lean=LeanConfig(
-            allowed_axioms=_as_tuple(
-                lean_raw.get("allowed_axioms"),
-                LeanConfig.allowed_axioms,
-            ),
-            vault_prefix=str(lean_raw.get("vault_prefix", LeanConfig.vault_prefix)),
-            default_module=str(lean_raw.get("default_module", LeanConfig.default_module)),
-        ),
-        kernels=KernelsConfig(
-            required=_as_tuple(kernels_raw.get("required"), KernelsConfig.required),
-            timeout_seconds=int(
-                kernels_raw.get("timeout_seconds", KernelsConfig.timeout_seconds)
-            ),
-            lean4_command=_as_tuple(
-                kernels_raw.get("lean4_command"),
-                KernelsConfig.lean4_command,
-            ),
-            lean4lean_command=_as_tuple(
-                kernels_raw.get("lean4lean_command"),
-                KernelsConfig.lean4lean_command,
-            ),
-            lean4export_command=_as_tuple(
-                kernels_raw.get("lean4export_command"),
-                KernelsConfig.lean4export_command,
-            ),
-            nanoda_command=_as_tuple(
-                kernels_raw.get("nanoda_command"),
-                KernelsConfig.nanoda_command,
-            ),
-        ),
-        pagerank=PageRankConfig(
-            alpha=float(pr_raw.get("alpha", PageRankConfig.alpha)),
-            max_iter=int(pr_raw.get("max_iter", PageRankConfig.max_iter)),
-            tol=float(pr_raw.get("tol", PageRankConfig.tol)),
-        ),
-        review=ReviewConfig(
-            approval_threshold=float(
-                rev_raw.get("approval_threshold", ReviewConfig.approval_threshold)
-            ),
-            dispute_confirm_threshold=float(
-                rev_raw.get(
-                    "dispute_confirm_threshold",
-                    ReviewConfig.dispute_confirm_threshold,
-                )
-            ),
-            dispute_reject_threshold=float(
-                rev_raw.get(
-                    "dispute_reject_threshold",
-                    ReviewConfig.dispute_reject_threshold,
-                )
-            ),
-            per_reviewer_cap=float(
-                rev_raw.get("per_reviewer_cap", ReviewConfig.per_reviewer_cap)
-            ),
-            min_reviewer_score_to_dispute=float(
-                rev_raw.get(
-                    "min_reviewer_score_to_dispute",
-                    ReviewConfig.min_reviewer_score_to_dispute,
-                )
-            ),
-            base_reviewer_score=float(
-                rev_raw.get("base_reviewer_score", ReviewConfig.base_reviewer_score)
-            ),
-        ),
-        scoring=ScoringConfig(
-            approved_hypothesis_bonus=float(
-                score_raw.get(
-                    "approved_hypothesis_bonus",
-                    ScoringConfig.approved_hypothesis_bonus,
-                )
-            ),
-            accurate_approval_bonus=float(
-                score_raw.get(
-                    "accurate_approval_bonus",
-                    ScoringConfig.accurate_approval_bonus,
-                )
-            ),
-            confirmed_dispute_initiator_bonus=float(
-                score_raw.get(
-                    "confirmed_dispute_initiator_bonus",
-                    ScoringConfig.confirmed_dispute_initiator_bonus,
-                )
-            ),
-            confirmed_dispute_confirmer_bonus=float(
-                score_raw.get(
-                    "confirmed_dispute_confirmer_bonus",
-                    ScoringConfig.confirmed_dispute_confirmer_bonus,
-                )
-            ),
-            faulty_approval_penalty=float(
-                score_raw.get(
-                    "faulty_approval_penalty",
-                    ScoringConfig.faulty_approval_penalty,
-                )
-            ),
-            rejected_dispute_initiator_penalty=float(
-                score_raw.get(
-                    "rejected_dispute_initiator_penalty",
-                    ScoringConfig.rejected_dispute_initiator_penalty,
-                )
-            ),
-            rejected_dispute_confirmer_penalty=float(
-                score_raw.get(
-                    "rejected_dispute_confirmer_penalty",
-                    ScoringConfig.rejected_dispute_confirmer_penalty,
-                )
-            ),
-            min_reviewer_score=float(
-                score_raw.get("min_reviewer_score", ScoringConfig.min_reviewer_score)
-            ),
-        ),
-        security=SecurityConfig(
-            allowed_pr_prefixes=_as_tuple(
-                sec_raw.get("allowed_pr_prefixes"),
-                SecurityConfig.allowed_pr_prefixes,
-            ),
-            allowed_pr_files=_as_tuple(
-                sec_raw.get("allowed_pr_files"),
-                SecurityConfig.allowed_pr_files,
-            ),
-            bypass_labels=_as_tuple(
-                sec_raw.get("bypass_labels"),
-                SecurityConfig.bypass_labels,
-            ),
-        ),
+        lean=_from_mapping(LeanConfig, raw.get("lean")),
+        kernels=_from_mapping(KernelsConfig, raw.get("kernels")),
+        pagerank=_from_mapping(PageRankConfig, raw.get("pagerank")),
+        review=_from_mapping(ReviewConfig, raw.get("review")),
+        scoring=_from_mapping(ScoringConfig, raw.get("scoring")),
+        security=_from_mapping(SecurityConfig, raw.get("security")),
     )

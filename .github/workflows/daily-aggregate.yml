@@ -13,11 +13,8 @@ permissions:
   issues: read
 
 jobs:
-  aggregate-and-deploy:
+  aggregate:
     runs-on: ${{ vars.MATHVAULT_RUNNER || 'ubuntu-latest' }}
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -70,10 +67,19 @@ jobs:
           fi
 
       - name: Upload GitHub Pages artifact
+        if: github.event.repository.private == false
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs
 
+  deploy-pages:
+    needs: aggregate
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
