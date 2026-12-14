@@ -1,13 +1,12 @@
 """Tests for 2-axis user rankings (Solver vs Reviewer)."""
 
-from mathvault.config import MathVaultConfig
-from mathvault.models import MachineStatus, PropositionState, ReviewStatus
-from mathvault.ranking import (
+from mathvault.models import MachineStatus, MathVaultConfig, PropositionState, ReviewStatus
+from mathvault.reviews import (
+    UserReviewerLedger,
     compute_user_rankings,
     sorted_reviewer_leaderboard,
     sorted_solver_leaderboard,
 )
-from mathvault.reviews import UserReviewerLedger
 
 
 def test_two_axis_ranking_separation():

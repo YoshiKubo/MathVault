@@ -2,10 +2,8 @@
 
 from pathlib import Path
 
-from mathvault.aggregator import aggregate_vault
-from mathvault.boards import render_markdown_boards, write_outputs
-from mathvault.config import load_config
-from mathvault.models import MachineStatus, ReviewStatus
+from mathvault.boards import aggregate_vault, render_markdown_boards, write_outputs
+from mathvault.models import MachineStatus, ReviewStatus, load_config
 
 
 def test_seed_data_aggregation_and_render(tmp_path: Path):

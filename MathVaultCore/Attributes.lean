@@ -4,17 +4,19 @@ namespace MathVaultCore
 
 open Lean
 
-/-- Records `(disproofDeclName, targetDeclName)` pairs declared via `@[mv_disproof Target]`. -/
+/-- `@[mv_disproof Target]` で登録された `(反証定理名, 対象命題名)` の組を `.olean` 間に永続保存する環境拡張。 -/
 initialize mvDisproofExt : SimplePersistentEnvExtension (Name × Name) (Std.HashMap Name Name) ←
   registerSimplePersistentEnvExtension {
     name := `MathVaultCore.mvDisproofExt
+    -- 別モジュールから読み込まれたペア群を 1 つの HashMap に統合する
     addImportedFn := fun entries =>
       entries.foldl (init := {}) fun acc arr =>
         arr.foldl (init := acc) fun m (disproof, target) => m.insert disproof target
     addEntryFn := fun m (disproof, target) => m.insert disproof target
   }
 
-/-- Attribute `@[mv_disproof Target.Name]` linking a disproof theorem to its target proposition. -/
+/-- 反証定理を元の命題へ紐付ける属性 `@[mv_disproof Target.Name]`。
+    実際の否定型（`¬ Target`）との一致検査は `mv-extract` 実行時に `Meta.isDefEq` で行う。 -/
 initialize registerBuiltinAttribute {
   name := `mv_disproof
   descr := "Mark a theorem as a disproof of a target Vault proposition (proving ¬ Target)."

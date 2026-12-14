@@ -1,7 +1,13 @@
 """Tests for weighted external review, per-reviewer cap, disputes, and penalties."""
 
-from mathvault.config import MathVaultConfig
-from mathvault.models import DisputeState, MachineStatus, ReviewAction, ReviewEvent, ReviewStatus
+from mathvault.models import (
+    DisputeState,
+    MachineStatus,
+    MathVaultConfig,
+    ReviewAction,
+    ReviewEvent,
+    ReviewStatus,
+)
 from mathvault.reviews import ExternalReviewerProfile, evaluate_reviews, parse_review_commands
 
 

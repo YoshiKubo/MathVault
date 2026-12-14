@@ -5,6 +5,7 @@ namespace MathVaultCore.Extract
 
 open Lean
 
+/-- JSON として出力する 1 命題分のレコード。 -/
 structure PropRecord where
   name : String
   module : String
@@ -16,6 +17,7 @@ structure PropRecord where
   disproof_type_valid : Option Bool
   deriving ToJson
 
+/-- `mv-extract` のルート JSON 構造。 -/
 structure ExtractOutput where
   lean_version : String
   vault_prefix : String
@@ -25,6 +27,7 @@ structure ExtractOutput where
 def hasSubstr (s sub : String) : Bool :=
   (s.splitOn sub).length > 1
 
+/-- `Vault.` 配下の公開 `theorem` のみを追跡対象とする（`private` やタクティク生成 `._proof_*` は除外）。 -/
 def isTrackedTheorem (prefixStr : String) (name : Name) (info : ConstantInfo) : Bool :=
   match info with
   | .thmInfo _ =>
@@ -34,6 +37,11 @@ def isTrackedTheorem (prefixStr : String) (name : Name) (info : ConstantInfo) : 
       !hasSubstr s "._"
   | _ => false
 
+/-- 対象定理の証明項を辿り、
+    1) 直接依存している他の追跡対象 `Vault.*` 定理一覧
+    2) 自身の証明（または非追跡の内部補助定義／`._proof_*`）に `sorryAx` が含まれるか
+    を同時に抽出する。他の追跡対象定理の中の `sorry` には踏み込まないため、
+    `Hypothesis` と `Conditional` を正確に区別できる。 -/
 partial def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (root : Name) :
     Array Name × Bool :=
   let rec go (todo : List Name) (visited : NameSet) (depsSet : NameSet) (depsArr : Array Name)
@@ -51,19 +59,20 @@ partial def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (
           match env.find? c with
           | some info =>
             if isTrackedTheorem prefixStr c info then
+              -- 追跡対象定理はここで展開を止め、依存辺として記録する
               if depsSet.contains c then
                 go rest visited depsSet depsArr hasSorry
               else
                 go rest visited (depsSet.insert c) (depsArr.push c) hasSorry
             else
+              -- `._proof_*` や補助 `def` は中を展開して隠れた `sorryAx` を検査する
               let used := match info.value? with
                 | some v => v.getUsedConstants.toList
                 | none => []
               go (used ++ rest) visited depsSet depsArr hasSorry
           | none => go rest visited depsSet depsArr hasSorry
         else
-          -- Walk non-Vault local helper constants (e.g. auxiliary lemmas in the same package)
-          -- only if they are not standard library internals, to catch hidden sorry in helpers.
+          -- 同一パッケージ（`Vault` / `MathVaultCore`）内のローカル補助定義も展開して検査する
           let isLocal := match env.getModuleIdxFor? c with
             | some modIdx =>
               let modName := env.allImportedModuleNames[modIdx.toNat]?.getD Name.anonymous
@@ -85,6 +94,7 @@ partial def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (
   let (depsArr, hasSorry) := go initialUsed (NameSet.empty.insert root) NameSet.empty #[] false
   (depsArr.qsort (fun a b => a.toString < b.toString), hasSorry)
 
+/-- 反証定理の型が、対象命題 `P` の否定 `¬ P` と定義的に等しいか（`Meta.isDefEq`）を検証する。 -/
 def checkDisproofType (env : Environment) (disproofName targetName : Name) : IO Bool := do
   match env.find? disproofName, env.find? targetName with
   | some dInfo, some tInfo =>
@@ -97,6 +107,7 @@ def checkDisproofType (env : Environment) (disproofName targetName : Name) : IO 
     return res
   | _, _ => return false
 
+/-- 定理の型を人間が読みやすい文字列へ整形する。 -/
 def formatTypePretty (env : Environment) (typeExpr : Expr) : IO String := do
   let ctx : Core.Context := { fileName := "<mv-extract>", fileMap := default }
   let state : Core.State := { env := env }
@@ -106,6 +117,7 @@ def formatTypePretty (env : Environment) (typeExpr : Expr) : IO String := do
   let (res, _) ← (action.run').toIO ctx state
   return res
 
+/-- 指定した定理が推移的に使用している公理一覧（`propext`, `sorryAx` 等）を収集する。 -/
 def getAxiomsFor (env : Environment) (declName : Name) : IO (Array String) := do
   let ctx : Core.Context := { fileName := "<mv-extract>", fileMap := default }
   let state : Core.State := { env := env }
@@ -134,6 +146,8 @@ def parseArgs (args : List String) : IO (Array Name × Option System.FilePath ×
     mods := #[`Vault]
   return (mods, outPath, prefixStr)
 
+/-- `loadExts := true` で環境拡張（`mvDisproofExt`）を復元した状態で `.olean` を読み込む。
+    `enableInitializersExecution` が必須なため `unsafe` 実装を `@[implemented_by]` で接続する。 -/
 unsafe def importVaultEnvImpl (imports : Array Import) : IO Environment := do
   enableInitializersExecution
   importModules imports {} (trustLevel := 1024) (loadExts := true)

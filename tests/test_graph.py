@@ -1,8 +1,7 @@
 """Tests for dependency graph resolution, PageRank, domino counts, and disproofs."""
 
-from mathvault.config import MathVaultConfig
 from mathvault.graph import analyze_graph
-from mathvault.models import ExtractedProposition, MachineStatus
+from mathvault.models import ExtractedProposition, MachineStatus, MathVaultConfig
 
 
 def test_machine_statuses_and_domino_cascade():

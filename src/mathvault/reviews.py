@@ -1,4 +1,4 @@
-"""Weighted external review parser and chronological consensus engine."""
+"""重み付き外部承認システム（コマンド解析・時系列リプレイ）および 2 軸ユーザーランク計算。"""
 
 from __future__ import annotations
 
@@ -6,30 +6,44 @@ import hashlib
 import re
 from dataclasses import dataclass, field
 
-from mathvault.config import MathVaultConfig
 from mathvault.models import (
     DisputeState,
     MachineStatus,
+    MathVaultConfig,
+    PropositionState,
     ReviewAction,
     ReviewEvent,
     ReviewStatus,
+    UserRank,
 )
 
+# コメント中の `/approve ...` などのコマンド行を検出する正規表現
 _COMMAND_RE = re.compile(
     r"^\s*/(approve|dispute|confirm-dispute|reject-dispute)(?:\s+(.*))?$",
     re.IGNORECASE,
 )
 
+_COMMAND_TO_ACTION = {
+    "approve": ReviewAction.APPROVE,
+    "dispute": ReviewAction.DISPUTE,
+    "confirm-dispute": ReviewAction.CONFIRM_DISPUTE,
+    "reject-dispute": ReviewAction.REJECT_DISPUTE,
+}
 
-@dataclass(slots=True)
+
+@dataclass
 class ExternalReviewerProfile:
+    """`data/reviewers.yaml` に登録された外部実績（学術実績・Mathlib 実績等）。"""
+
     username: str
     external_boost: float = 0.0
     credentials: list[str] = field(default_factory=list)
 
 
-@dataclass(slots=True)
+@dataclass
 class PropositionReviewSummary:
+    """1 命題あたりの外部承認・異議申し立ての集計状態。"""
+
     review_status: ReviewStatus = ReviewStatus.UNREVIEWED
     dispute_state: DisputeState = DisputeState.NONE
     approval_points: float = 0.0
@@ -42,8 +56,10 @@ class PropositionReviewSummary:
     rejecters: dict[str, float] = field(default_factory=dict)
 
 
-@dataclass(slots=True)
+@dataclass
 class UserReviewerLedger:
+    """1 ユーザーあたりの Reviewer スコア内訳（リプレイ中に動的に更新される）。"""
+
     username: str
     base_score: float
     external_boost: float
@@ -52,14 +68,16 @@ class UserReviewerLedger:
     credentials: list[str] = field(default_factory=list)
 
     def current_score(self, min_score: float) -> float:
-        return max(
-            min_score,
-            self.base_score + self.external_boost + self.community_delta - self.penalties,
-        )
+        raw = self.base_score + self.external_boost + self.community_delta - self.penalties
+        if raw < min_score:
+            return min_score
+        return raw
 
 
-@dataclass(slots=True)
+@dataclass
 class ReviewEvaluationResult:
+    """`evaluate_reviews` の戻り値。"""
+
     proposition_reviews: dict[str, PropositionReviewSummary]
     user_ledgers: dict[str, UserReviewerLedger]
 
@@ -72,30 +90,26 @@ def parse_review_commands(
     default_proposition: str | None = None,
     event_id_prefix: str = "cmd",
 ) -> list[ReviewEvent]:
-    """Parse `/approve`, `/dispute`, `/confirm-dispute`, `/reject-dispute` lines."""
+    """PR レビューや Issue コメント本文から `/approve` 等を抽出して正規化する。"""
     events: list[ReviewEvent] = []
     for idx, line in enumerate(text.splitlines()):
         match = _COMMAND_RE.match(line)
         if not match:
             continue
+
         cmd = match.group(1).lower()
         rest = (match.group(2) or "").strip()
-
-        action_map = {
-            "approve": ReviewAction.APPROVE,
-            "dispute": ReviewAction.DISPUTE,
-            "confirm-dispute": ReviewAction.CONFIRM_DISPUTE,
-            "reject-dispute": ReviewAction.REJECT_DISPUTE,
-        }
-        action = action_map[cmd]
+        action = _COMMAND_TO_ACTION[cmd]
 
         proposition = ""
         reason = ""
         if rest:
             parts = rest.split(None, 1)
+            # 先頭トークンが `Vault.xxx` ならそれを対象命題とし、残りを理由文とする
             if parts[0].startswith("Vault.") or default_proposition is None:
                 proposition = parts[0]
-                reason = parts[1].strip() if len(parts) > 1 else ""
+                if len(parts) > 1:
+                    reason = parts[1].strip()
             else:
                 proposition = default_proposition
                 reason = rest
@@ -105,9 +119,8 @@ def parse_review_commands(
         if not proposition:
             continue
 
-        digest = hashlib.sha256(
-            f"{event_id_prefix}:{idx}:{actor}:{timestamp}:{action.value}:{proposition}".encode()
-        ).hexdigest()[:12]
+        raw_key = f"{event_id_prefix}:{idx}:{actor}:{timestamp}:{action.value}:{proposition}"
+        digest = hashlib.sha256(raw_key.encode()).hexdigest()[:12]
         events.append(
             ReviewEvent(
                 event_id=f"{event_id_prefix}-{digest}",
@@ -130,7 +143,7 @@ def evaluate_reviews(
     external_profiles: dict[str, ExternalReviewerProfile],
     config: MathVaultConfig,
 ) -> ReviewEvaluationResult:
-    """Replay review events chronologically to compute 2nd-axis status & Reviewer scores."""
+    """レビュー台帳を時系列にリプレイし、第2軸ステータスと Reviewer スコアを算出する。"""
     min_score = config.scoring.min_reviewer_score
     base_score = config.review.base_reviewer_score
     cap = config.review.per_reviewer_cap
@@ -148,47 +161,52 @@ def evaluate_reviews(
             )
         return ledgers[username]
 
-    # Seed known external reviewers and proposition authors
+    # 外部実績が登録されているレビュアーと命題の作者を初期登録しておく
     for username in external_profiles:
         get_ledger(username)
     for author in authors.values():
         if author and author != "unknown":
             get_ledger(author)
 
-    summaries: dict[str, PropositionReviewSummary] = {
-        name: PropositionReviewSummary() for name in proposition_names
-    }
+    summaries: dict[str, PropositionReviewSummary] = {}
+    for name in proposition_names:
+        summaries[name] = PropositionReviewSummary()
 
+    # 過去から順に1件ずつ処理するため、時刻とイベントIDで安定ソートする
     ordered_events = sorted(events, key=lambda e: (e.timestamp, e.event_id))
 
     for ev in ordered_events:
         if ev.proposition not in summaries:
             continue
+
         summary = summaries[ev.proposition]
         actor = ev.actor
-        actor_ledger = get_ledger(actor)
-        actor_score = actor_ledger.current_score(min_score)
+        actor_score = get_ledger(actor).current_score(min_score)
+        # 1人上限キャップ（例：40pt）により、高ランク者でも単独承認できない
         vote_weight = min(actor_score, cap)
         prop_author = authors.get(ev.proposition, "")
 
         if ev.action == ReviewAction.APPROVE:
+            # 自分の命題への自己承認は禁止
             if actor == prop_author or vote_weight <= 0:
                 continue
+            # 同じ人の重複投票は上書き（最新の重み1回分のみ有効）
             summary.approvers[actor] = vote_weight
             summary.approval_points = sum(summary.approvers.values())
-            if (
-                summary.dispute_state in (DisputeState.NONE, DisputeState.REJECTED)
-                and summary.approval_points >= config.review.approval_threshold
-            ):
+
+            can_approve = summary.dispute_state in (DisputeState.NONE, DisputeState.REJECTED)
+            if can_approve and summary.approval_points >= config.review.approval_threshold:
                 summary.review_status = ReviewStatus.APPROVED
 
         elif ev.action == ReviewAction.DISPUTE:
+            # 非対称な即時ブレーキ：一定ランク以上の1名が理由付きで異議を出せば即 Disputed
             if actor_score < config.review.min_reviewer_score_to_dispute:
                 continue
             if not ev.reason.strip():
                 continue
             if summary.dispute_state in (DisputeState.OPEN, DisputeState.CONFIRMED):
                 continue
+
             summary.review_status = ReviewStatus.DISPUTED
             summary.dispute_state = DisputeState.OPEN
             summary.dispute_initiator = actor
@@ -199,19 +217,20 @@ def evaluate_reviews(
             summary.dispute_reject_points = 0.0
 
         elif ev.action == ReviewAction.CONFIRM_DISPUTE:
+            # 異議申し立てを複数人合議で「確定」し、誤承認者へペナルティを課す
             if summary.dispute_state != DisputeState.OPEN:
                 continue
             if actor == summary.dispute_initiator or vote_weight <= 0:
                 continue
+
             summary.confirmers[actor] = vote_weight
             summary.dispute_confirm_points = sum(summary.confirmers.values())
             if summary.dispute_confirm_points >= config.review.dispute_confirm_threshold:
                 summary.dispute_state = DisputeState.CONFIRMED
                 summary.review_status = ReviewStatus.DISPUTED
-                # Penalize faulty approvers
+
                 for approver in summary.approvers:
                     get_ledger(approver).penalties += config.scoring.faulty_approval_penalty
-                # Reward initiator and confirmers
                 if summary.dispute_initiator:
                     get_ledger(summary.dispute_initiator).community_delta += (
                         config.scoring.confirmed_dispute_initiator_bonus
@@ -222,10 +241,12 @@ def evaluate_reviews(
                     )
 
         elif ev.action == ReviewAction.REJECT_DISPUTE:
+            # 異議申し立てが不当だった場合は合議で「却下」し、異議側へペナルティを課す
             if summary.dispute_state != DisputeState.OPEN:
                 continue
             if actor == prop_author or actor == summary.dispute_initiator or vote_weight <= 0:
                 continue
+
             summary.rejecters[actor] = vote_weight
             summary.dispute_reject_points = sum(summary.rejecters.values())
             if summary.dispute_reject_points >= config.review.dispute_reject_threshold:
@@ -234,7 +255,7 @@ def evaluate_reviews(
                     summary.review_status = ReviewStatus.APPROVED
                 else:
                     summary.review_status = ReviewStatus.UNREVIEWED
-                # Penalize initiator and any confirmers of the rejected dispute
+
                 if summary.dispute_initiator:
                     get_ledger(summary.dispute_initiator).penalties += (
                         config.scoring.rejected_dispute_initiator_penalty
@@ -244,21 +265,92 @@ def evaluate_reviews(
                         config.scoring.rejected_dispute_confirmer_penalty
                     )
 
-    # End-of-replay accuracy & formulation bonuses
+    # リプレイ完了後、問題なく Approved 状態を維持している命題について実績ボーナスを加算
     for name, summary in summaries.items():
-        if summary.review_status == ReviewStatus.APPROVED:
-            if machine_statuses.get(name) == MachineStatus.HYPOTHESIS:
-                author = authors.get(name, "")
-                if author and author != "unknown":
-                    get_ledger(author).community_delta += (
-                        config.scoring.approved_hypothesis_bonus
-                    )
-            for approver in summary.approvers:
-                get_ledger(approver).community_delta += (
-                    config.scoring.accurate_approval_bonus
-                )
+        if summary.review_status != ReviewStatus.APPROVED:
+            continue
+        if machine_statuses.get(name) == MachineStatus.HYPOTHESIS:
+            author = authors.get(name, "")
+            if author and author != "unknown":
+                get_ledger(author).community_delta += config.scoring.approved_hypothesis_bonus
+        for approver in summary.approvers:
+            get_ledger(approver).community_delta += config.scoring.accurate_approval_bonus
 
     return ReviewEvaluationResult(
         proposition_reviews=summaries,
         user_ledgers=ledgers,
+    )
+
+
+# =============================================================================
+# 2軸ユーザーランキング（Solver ランク と Reviewer ランク）
+# =============================================================================
+
+
+def compute_user_rankings(
+    propositions: dict[str, PropositionState],
+    ledgers: dict[str, UserReviewerLedger],
+    config: MathVaultConfig,
+) -> dict[str, UserRank]:
+    """全参加者の Solver ランク（証明貢献）と Reviewer ランク（審美眼）を集計する。"""
+    min_score = config.scoring.min_reviewer_score
+    users: dict[str, UserRank] = {}
+
+    def ensure_user(username: str) -> UserRank:
+        if username not in users:
+            ledger = ledgers.get(username)
+            if ledger is not None:
+                users[username] = UserRank(
+                    username=username,
+                    reviewer_score=round(ledger.current_score(min_score), 4),
+                    base_score=ledger.base_score,
+                    external_boost=ledger.external_boost,
+                    community_delta=round(ledger.community_delta, 4),
+                    penalties=round(ledger.penalties, 4),
+                    credentials=list(ledger.credentials),
+                )
+            else:
+                users[username] = UserRank(
+                    username=username,
+                    reviewer_score=config.review.base_reviewer_score,
+                    base_score=config.review.base_reviewer_score,
+                )
+        return users[username]
+
+    for username in ledgers:
+        ensure_user(username)
+
+    for prop in propositions.values():
+        if prop.author and prop.author != "unknown":
+            ensure_user(prop.author)
+        if prop.solver and prop.solver != "unknown":
+            ensure_user(prop.solver)
+
+        # Solver スコア：自分が Verified にした定理の PageRank の合計
+        if prop.machine_status == MachineStatus.VERIFIED:
+            solver = prop.solver or prop.author
+            if solver and solver != "unknown":
+                user = ensure_user(solver)
+                user.solver_score += prop.pagerank
+                user.verified_count += 1
+                user.verified_propositions.append(prop.name)
+
+    for user in users.values():
+        user.solver_score = round(user.solver_score, 6)
+        user.verified_propositions.sort()
+
+    return users
+
+
+def sorted_solver_leaderboard(users: dict[str, UserRank]) -> list[UserRank]:
+    """Solver スコア降順のリーダーボードを返す。"""
+    solvers = [u for u in users.values() if u.verified_count > 0 or u.solver_score > 0]
+    return sorted(solvers, key=lambda u: (-u.solver_score, -u.verified_count, u.username))
+
+
+def sorted_reviewer_leaderboard(users: dict[str, UserRank]) -> list[UserRank]:
+    """Reviewer スコア降順のリーダーボードを返す。"""
+    return sorted(
+        users.values(),
+        key=lambda u: (-u.reviewer_score, -u.external_boost, u.username),
     )

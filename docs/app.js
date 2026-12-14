@@ -1,3 +1,4 @@
+// MathVault 静的ダッシュボード用スクリプト（ビルド不要の素直な Vanilla JS）
 (function () {
   const STATUS_COLORS = {
     Verified: "#22c55e",
@@ -8,6 +9,7 @@
 
   let vaultState = null;
 
+  // HTML エスケープ（XSS 防止のため、すべてのテキスト描画前に通す）
   function esc(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -20,16 +22,17 @@
     return `<span class="pill ${esc(value)}">${esc(value)}</span>`;
   }
 
-  function statusPair(p) {
-    return `${pill(p.machine_status)} ${pill(p.review_status)}`;
+  function statusPair(prop) {
+    return `${pill(prop.machine_status)} ${pill(prop.review_status)}`;
   }
 
+  // 上部 KPI カードの描画
   function renderKpis(state) {
-    const s = state.summary || {};
-    const mc = s.machine_counts || {};
-    const rc = s.review_counts || {};
+    const summary = state.summary || {};
+    const mc = summary.machine_counts || {};
+    const rc = summary.review_counts || {};
     const cards = [
-      ["Total Propositions", s.total_propositions ?? 0],
+      ["Total Propositions", summary.total_propositions ?? 0],
       ["Verified", mc.Verified ?? 0],
       ["Conditional", mc.Conditional ?? 0],
       ["Hypothesis", mc.Hypothesis ?? 0],
@@ -48,17 +51,19 @@
       `Lean ${state.lean_version} · Updated ${state.generated_at}`;
   }
 
+  // ボード①：未解決ボード（Hypothesis を PageRank 降順に表示）
   function renderUnsolved(state) {
     const rows = Object.values(state.propositions)
       .filter((p) => p.machine_status === "Hypothesis")
       .sort((a, b) => b.pagerank - a.pagerank || b.direct_domino_count - a.direct_domino_count);
 
+    const container = document.getElementById("unsolved-table");
     if (!rows.length) {
-      document.getElementById("unsolved-table").innerHTML = `<p style="padding:16px" class="muted">No open hypotheses.</p>`;
+      container.innerHTML = `<p style="padding:16px" class="muted">No open hypotheses.</p>`;
       return;
     }
 
-    document.getElementById("unsolved-table").innerHTML = `
+    container.innerHTML = `
       <table>
         <thead>
           <tr>
@@ -84,17 +89,19 @@
       </table>`;
   }
 
+  // ボード②：承認待ちボード（Unreviewed を PageRank 降順に表示）
   function renderReviewQueue(state) {
     const rows = Object.values(state.propositions)
       .filter((p) => p.review_status === "Unreviewed")
       .sort((a, b) => b.pagerank - a.pagerank);
 
+    const container = document.getElementById("review-queue-table");
     if (!rows.length) {
-      document.getElementById("review-queue-table").innerHTML = `<p style="padding:16px" class="muted">Review queue is empty.</p>`;
+      container.innerHTML = `<p style="padding:16px" class="muted">Review queue is empty.</p>`;
       return;
     }
 
-    document.getElementById("review-queue-table").innerHTML = `
+    container.innerHTML = `
       <table>
         <thead>
           <tr>
@@ -104,7 +111,8 @@
         <tbody>
           ${rows
             .map((p, i) => {
-              const pct = Math.min(100, (p.approval_points / (p.approval_threshold || 100)) * 100);
+              const threshold = p.approval_threshold || 100;
+              const pct = Math.min(100, (p.approval_points / threshold) * 100);
               const warn = p.has_disproved_dependency
                 ? `<span class="warn-badge">Disproved Dep</span>`
                 : "";
@@ -126,16 +134,23 @@
       </table>`;
   }
 
+  // 全命題一覧（検索ボックス＋2軸ステータスフィルタ）
   function renderAllProps(state) {
-    const q = (document.getElementById("search-input").value || "").toLowerCase();
-    const fm = document.getElementById("filter-machine").value;
-    const fr = document.getElementById("filter-review").value;
+    const query = (document.getElementById("search-input").value || "").toLowerCase();
+    const machineFilter = document.getElementById("filter-machine").value;
+    const reviewFilter = document.getElementById("filter-review").value;
 
     const rows = Object.values(state.propositions)
       .filter((p) => {
-        if (fm && p.machine_status !== fm) return false;
-        if (fr && p.review_status !== fr) return false;
-        if (q && !p.name.toLowerCase().includes(q) && !p.type_pretty.toLowerCase().includes(q)) return false;
+        if (machineFilter && p.machine_status !== machineFilter) return false;
+        if (reviewFilter && p.review_status !== reviewFilter) return false;
+        if (
+          query &&
+          !p.name.toLowerCase().includes(query) &&
+          !p.type_pretty.toLowerCase().includes(query)
+        ) {
+          return false;
+        }
         return true;
       })
       .sort((a, b) => b.pagerank - a.pagerank);
@@ -150,20 +165,29 @@
         <tbody>
           ${rows
             .map((p) => {
-              const warn = p.has_disproved_dependency
-                ? `<span class="warn-badge">Disproved Dep: ${esc(p.disproved_dependencies.join(", "))}</span>`
-                : "";
-              const dispute =
-                p.review_status === "Disputed"
-                  ? `<div class="type-snippet" style="color:#fda4af">Dispute (${esc(p.dispute_state)}): ${esc(p.dispute_reason)}</div>`
-                  : "";
+              let warn = "";
+              if (p.has_disproved_dependency) {
+                warn = `<span class="warn-badge">Disproved Dep: ${esc(p.disproved_dependencies.join(", "))}</span>`;
+              }
+              let dispute = "";
+              if (p.review_status === "Disputed") {
+                dispute = `<div class="type-snippet" style="color:#fda4af">Dispute (${esc(p.dispute_state)}): ${esc(p.dispute_reason)}</div>`;
+              }
+              let depsHtml = '<span class="muted">None</span>';
+              if (p.dependencies.length) {
+                depsHtml = p.dependencies.map((d) => `<code>${esc(d)}</code>`).join("<br>");
+              }
+              let ownerHtml = `<code>${esc(p.author)}</code>`;
+              if (p.solver && p.solver !== p.author) {
+                ownerHtml += ` / <code>${esc(p.solver)}</code>`;
+              }
               return `
               <tr>
                 <td><code>${esc(p.name)}</code>${warn}<div class="type-snippet">${esc(p.type_pretty)}</div>${dispute}</td>
                 <td>${statusPair(p)}</td>
                 <td>${p.pagerank.toFixed(4)}</td>
-                <td>${p.dependencies.length ? p.dependencies.map((d) => `<code>${esc(d)}</code>`).join("<br>") : '<span class="muted">None</span>'}</td>
-                <td><code>${esc(p.author)}</code>${p.solver && p.solver !== p.author ? ` / <code>${esc(p.solver)}</code>` : ""}</td>
+                <td>${depsHtml}</td>
+                <td>${ownerHtml}</td>
               </tr>`;
             })
             .join("")}
@@ -171,6 +195,7 @@
       </table>`;
   }
 
+  // インタラクティブ SVG 依存関係グラフ（ノードクリックで右側に詳細を表示）
   function renderGraph(state) {
     const svg = document.getElementById("dep-graph");
     const props = Object.values(state.propositions);
@@ -179,9 +204,11 @@
       return;
     }
 
-    // Layered topological placement
+    // トポロジカル順で縦方向の階層（depth）を計算する
     const depth = {};
-    props.forEach((p) => (depth[p.name] = 0));
+    props.forEach((p) => {
+      depth[p.name] = 0;
+    });
     for (let iter = 0; iter < props.length; iter++) {
       state.edges.forEach(([src, dst]) => {
         if ((depth[src] ?? 0) <= (depth[dst] ?? 0)) {
@@ -204,7 +231,10 @@
 
     Object.entries(layers).forEach(([dStr, list]) => {
       const d = Number(dStr);
-      const y = maxDepth === 0 ? height / 2 : 70 + (d / Math.max(maxDepth, 1)) * (height - 140);
+      let y = height / 2;
+      if (maxDepth > 0) {
+        y = 70 + (d / maxDepth) * (height - 140);
+      }
       list.sort((a, b) => b.pagerank - a.pagerank);
       list.forEach((p, idx) => {
         const x = ((idx + 1) / (list.length + 1)) * (width - 80) + 40;
@@ -233,11 +263,11 @@
         const pt = pos[p.name];
         const r = 14 + Math.min(18, p.pagerank * 80);
         const fill = STATUS_COLORS[p.machine_status] || "#94a3b8";
-        const short = p.name.split(".").pop();
+        const shortName = p.name.split(".").pop();
         return `
           <g class="graph-node" data-name="${esc(p.name)}" style="cursor:pointer">
             <circle cx="${pt.x}" cy="${pt.y}" r="${r}" fill="${fill}" fill-opacity="0.88" stroke="#0f172a" stroke-width="2" />
-            <text x="${pt.x}" y="${pt.y + r + 14}" fill="#e2e8f0" font-size="11" text-anchor="middle">${esc(short)}</text>
+            <text x="${pt.x}" y="${pt.y + r + 14}" fill="#e2e8f0" font-size="11" text-anchor="middle">${esc(shortName)}</text>
           </g>`;
       })
       .join("");
@@ -248,6 +278,12 @@
       el.addEventListener("click", () => {
         const p = state.propositions[el.getAttribute("data-name")];
         if (!p) return;
+        const disprovedBadge = p.disproved_by
+          ? `<p class="warn-badge">Disproved by ${esc(p.disproved_by)}</p>`
+          : "";
+        const depWarnBadge = p.has_disproved_dependency
+          ? `<p class="warn-badge">Depends on disproved proposition</p>`
+          : "";
         document.getElementById("node-inspector").innerHTML = `
           <h3><code>${esc(p.name)}</code></h3>
           <p>${statusPair(p)}</p>
@@ -257,13 +293,14 @@
           <pre style="white-space:pre-wrap;font-size:0.8rem;background:#0b1220;padding:8px;border-radius:6px">${esc(p.type_pretty)}</pre>
           <p><strong>Direct Domino:</strong> ${p.direct_domino_count} | <strong>Downstream:</strong> ${p.total_downstream_count}</p>
           <p><strong>Approval:</strong> ${p.approval_points.toFixed(0)} / ${p.approval_threshold.toFixed(0)} pt</p>
-          ${p.disproved_by ? `<p class="warn-badge">Disproved by ${esc(p.disproved_by)}</p>` : ""}
-          ${p.has_disproved_dependency ? `<p class="warn-badge">Depends on disproved proposition</p>` : ""}
+          ${disprovedBadge}
+          ${depWarnBadge}
         `;
       });
     });
   }
 
+  // 2 軸ユーザーランキング（Solver ランク と Reviewer ランク）
   function renderLeaderboard(state) {
     const users = Object.values(state.users);
     const solvers = users
@@ -274,35 +311,43 @@
       (a, b) => b.reviewer_score - a.reviewer_score || b.external_boost - a.external_boost
     );
 
-    document.getElementById("solver-table").innerHTML = solvers.length
-      ? `<table><thead><tr><th>#</th><th>User</th><th>Solver Score</th><th>Verified</th></tr></thead><tbody>
+    const solverEl = document.getElementById("solver-table");
+    if (solvers.length) {
+      solverEl.innerHTML = `<table><thead><tr><th>#</th><th>User</th><th>Solver Score</th><th>Verified</th></tr></thead><tbody>
           ${solvers
             .map(
               (u, i) =>
                 `<tr><td>${i + 1}</td><td><code>${esc(u.username)}</code></td><td>${u.solver_score.toFixed(4)}</td><td>${u.verified_count}</td></tr>`
             )
             .join("")}
-        </tbody></table>`
-      : `<p style="padding:16px" class="muted">No verified theorems yet.</p>`;
+        </tbody></table>`;
+    } else {
+      solverEl.innerHTML = `<p style="padding:16px" class="muted">No verified theorems yet.</p>`;
+    }
 
     document.getElementById("reviewer-table").innerHTML = `
       <table><thead><tr><th>#</th><th>User</th><th>Reviewer Score</th><th>Boost</th><th>Delta</th><th>Penalties</th></tr></thead><tbody>
         ${reviewers
-          .map(
-            (u, i) => `
+          .map((u, i) => {
+            const creds = u.credentials.length
+              ? `<div class="type-snippet">${esc(u.credentials.join(", "))}</div>`
+              : "";
+            const sign = u.community_delta >= 0 ? "+" : "";
+            return `
           <tr>
             <td>${i + 1}</td>
-            <td><code>${esc(u.username)}</code>${u.credentials.length ? `<div class="type-snippet">${esc(u.credentials.join(", "))}</div>` : ""}</td>
+            <td><code>${esc(u.username)}</code>${creds}</td>
             <td><strong>${u.reviewer_score.toFixed(1)}</strong></td>
             <td>${u.external_boost.toFixed(1)}</td>
-            <td>${u.community_delta >= 0 ? "+" : ""}${u.community_delta.toFixed(1)}</td>
+            <td>${sign}${u.community_delta.toFixed(1)}</td>
             <td>-${u.penalties.toFixed(1)}</td>
-          </tr>`
-          )
+          </tr>`;
+          })
           .join("")}
       </tbody></table>`;
   }
 
+  // タブ切り替えイベント
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
@@ -312,12 +357,14 @@
     });
   });
 
+  // 検索・フィルタ変更時に一覧を再描画
   ["search-input", "filter-machine", "filter-review"].forEach((id) => {
     document.getElementById(id).addEventListener("input", () => {
       if (vaultState) renderAllProps(vaultState);
     });
   });
 
+  // 初回ロード：同じディレクトリにある state.json を読み込んで全タブを描画する
   fetch("./state.json")
     .then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);

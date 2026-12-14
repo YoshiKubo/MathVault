@@ -5,8 +5,8 @@ from pathlib import Path
 
 import httpx
 
-from mathvault.config import SecurityConfig
 from mathvault.github_sync import check_pr_paths, load_review_events, sync_github_reviews
+from mathvault.models import SecurityConfig
 
 
 def test_pr_path_policy():

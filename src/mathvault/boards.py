@@ -1,20 +1,186 @@
-"""Renderers for Markdown boards (BOARDS.md) and static GitHub Pages JSON."""
+"""集計パイプライン（グラフ・PageRank・レビュー）とボード出力（BOARDS.md / docs/state.json）。"""
 
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-from mathvault.models import MachineStatus, PropositionState, ReviewStatus, VaultState
-from mathvault.ranking import sorted_reviewer_leaderboard, sorted_solver_leaderboard
+import yaml
+
+from mathvault.github_sync import load_review_events
+from mathvault.graph import analyze_graph
+from mathvault.models import (
+    ExtractedProposition,
+    MachineStatus,
+    MathVaultConfig,
+    PropositionState,
+    ReviewStatus,
+    VaultState,
+)
+from mathvault.reviews import (
+    ExternalReviewerProfile,
+    compute_user_rankings,
+    evaluate_reviews,
+    sorted_reviewer_leaderboard,
+    sorted_solver_leaderboard,
+)
+
+# =============================================================================
+# 入力ファイル読み込み ＆ 全体集計パイプライン
+# =============================================================================
 
 
-def _short_name(name: str) -> str:
-    return f"`{name}`"
+def load_external_profiles(path: Path | None) -> dict[str, ExternalReviewerProfile]:
+    """`data/reviewers.yaml` から外部学術実績・Mathlib 実績による基礎ブーストを読み込む。"""
+    if path is None or not path.exists():
+        return {}
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    profiles: dict[str, ExternalReviewerProfile] = {}
+    for username, entry in (raw.get("reviewers") or {}).items():
+        entry = entry or {}
+        profiles[str(username)] = ExternalReviewerProfile(
+            username=str(username),
+            external_boost=float(entry.get("external_boost", 0.0)),
+            credentials=[str(c) for c in entry.get("credentials", [])],
+        )
+    return profiles
+
+
+def load_attributions(path: Path | None) -> dict[str, dict[str, str]]:
+    """`data/attributions.yaml` から命題ごとの作者（author）と解決者（solver）を読み込む。"""
+    if path is None or not path.exists():
+        return {}
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    attributions: dict[str, dict[str, str]] = {}
+    for prop_name, entry in (raw.get("propositions") or {}).items():
+        entry = entry or {}
+        attributions[str(prop_name)] = {
+            "author": str(entry.get("author", "unknown")),
+            "solver": str(entry["solver"]) if entry.get("solver") else "",
+        }
+    return attributions
+
+
+def aggregate_vault(
+    extracted_path: Path,
+    reviews_path: Path | None,
+    reviewers_path: Path | None,
+    attributions_path: Path | None,
+    config: MathVaultConfig,
+    generated_at: str | None = None,
+) -> VaultState:
+    """抽出結果・レビュー台帳・外部実績を統合し、Vault 全体の最新状態を生成する。"""
+    raw_extract: dict[str, Any] = json.loads(extracted_path.read_text(encoding="utf-8"))
+    extracted = [
+        ExtractedProposition.from_dict(p) for p in raw_extract.get("propositions", [])
+    ]
+    lean_version = str(raw_extract.get("lean_version", "unknown"))
+
+    # 1. 依存関係グラフ解析・機械検証ステータス・PageRank・ドミノ数を算出
+    graph_res = analyze_graph(extracted, config)
+
+    # 2. 作者・解決者・外部実績・レビュー履歴を読み込む
+    attributions = load_attributions(attributions_path)
+    external_profiles = load_external_profiles(reviewers_path)
+    events = load_review_events(reviews_path) if reviews_path else []
+
+    authors: dict[str, str] = {}
+    solvers: dict[str, str | None] = {}
+    for prop in extracted:
+        attr = attributions.get(prop.name, {})
+        author = attr.get("author") or "unknown"
+        # 初期投稿時点で証明済み（Verified）なら作者をそのまま solver とみなす
+        solver = attr.get("solver") or (
+            author if graph_res.machine_statuses[prop.name] == MachineStatus.VERIFIED else None
+        )
+        authors[prop.name] = author
+        solvers[prop.name] = solver
+
+    # 3. レビュー台帳を時系列リプレイし、第2軸ステータスと Reviewer スコアを算出
+    review_res = evaluate_reviews(
+        proposition_names=[p.name for p in extracted],
+        machine_statuses=graph_res.machine_statuses,
+        authors=authors,
+        events=events,
+        external_profiles=external_profiles,
+        config=config,
+    )
+
+    # 4. 各命題の 2 軸ステータスと各種指標を 1 つの辞書にまとめる
+    propositions: dict[str, PropositionState] = {}
+    for prop in extracted:
+        name = prop.name
+        rev = review_res.proposition_reviews[name]
+        disproved_deps = graph_res.disproved_dependencies[name]
+        propositions[name] = PropositionState(
+            name=name,
+            module=prop.module,
+            type_pretty=prop.type_pretty,
+            author=authors[name],
+            solver=solvers[name],
+            machine_status=graph_res.machine_statuses[name],
+            review_status=rev.review_status,
+            dispute_state=rev.dispute_state,
+            pagerank=round(graph_res.pageranks.get(name, 0.0), 6),
+            dependencies=sorted(
+                d for d in prop.dependencies if d in graph_res.machine_statuses
+            ),
+            dependents=graph_res.dependents[name],
+            unresolved_hypotheses=graph_res.unresolved_hypotheses[name],
+            has_disproved_dependency=len(disproved_deps) > 0,
+            disproved_dependencies=disproved_deps,
+            disproof_of=prop.disproof_of,
+            disproved_by=graph_res.disproved_by.get(name),
+            unauthorized_axioms=graph_res.unauthorized_axioms[name],
+            direct_domino_count=graph_res.direct_domino_counts[name],
+            total_downstream_count=graph_res.total_downstream_counts[name],
+            approval_points=round(rev.approval_points, 2),
+            approval_threshold=config.review.approval_threshold,
+            approvers={k: round(v, 2) for k, v in rev.approvers.items()},
+            dispute_initiator=rev.dispute_initiator,
+            dispute_reason=rev.dispute_reason,
+            dispute_confirm_points=round(rev.dispute_confirm_points, 2),
+            dispute_reject_points=round(rev.dispute_reject_points, 2),
+        )
+
+    # 5. 2 軸ユーザーランキングと全体サマリを生成
+    users = compute_user_rankings(propositions, review_res.user_ledgers, config)
+    summary = {
+        "total_propositions": len(propositions),
+        "machine_counts": {
+            status.value: sum(1 for p in propositions.values() if p.machine_status == status)
+            for status in MachineStatus
+        },
+        "review_counts": {
+            status.value: sum(1 for p in propositions.values() if p.review_status == status)
+            for status in ReviewStatus
+        },
+        "disproved_dependency_warnings": sum(
+            1 for p in propositions.values() if p.has_disproved_dependency
+        ),
+        "total_users": len(users),
+    }
+
+    timestamp = generated_at or datetime.now(UTC).isoformat(timespec="seconds")
+    return VaultState(
+        generated_at=timestamp,
+        lean_version=lean_version,
+        propositions=propositions,
+        edges=graph_res.edges,
+        users=users,
+        summary=summary,
+    )
+
+
+# =============================================================================
+# Markdown ボード（BOARDS.md）＆ 静的ダッシュボード用 JSON 出力
+# =============================================================================
 
 
 def render_markdown_boards(state: VaultState) -> str:
-    """Render `BOARDS.md` with the 2 PageRank boards, registry, and 2-axis rankings."""
+    """`BOARDS.md` 用の Markdown 文字列（2つのボード＋警告＋2軸ランキング）を生成する。"""
     mc = state.summary.get("machine_counts", {})
     rc = state.summary.get("review_counts", {})
 
@@ -37,16 +203,11 @@ def render_markdown_boards(state: VaultState) -> str:
         "",
     ]
 
-    # Board 1: Unsolved Board (Hypothesis sorted by PageRank descending)
-    hypotheses: list[PropositionState] = sorted(
-        [
-            p
-            for p in state.propositions.values()
-            if p.machine_status == MachineStatus.HYPOTHESIS
-        ],
+    # ボード①：未解決ボード（Hypothesis を PageRank 降順に表示）
+    hypotheses = sorted(
+        [p for p in state.propositions.values() if p.machine_status == MachineStatus.HYPOTHESIS],
         key=lambda p: (-p.pagerank, -p.direct_domino_count, p.name),
     )
-
     lines.extend([
         "## 1. Unsolved Board (`Hypothesis` — Sorted by PageRank)",
         "",
@@ -62,7 +223,7 @@ def render_markdown_boards(state: VaultState) -> str:
         for idx, prop in enumerate(hypotheses, start=1):
             badge = f"`[{prop.machine_status.value} / {prop.review_status.value}]`"
             lines.append(
-                f"| {idx} | {_short_name(prop.name)} | {badge} | "
+                f"| {idx} | `{prop.name}` | {badge} | "
                 f"{prop.pagerank:.4f} | {prop.direct_domino_count} | "
                 f"{prop.total_downstream_count} | `{prop.author}` |"
             )
@@ -70,16 +231,11 @@ def render_markdown_boards(state: VaultState) -> str:
         lines.append("_No open hypotheses._")
     lines.append("")
 
-    # Board 2: Review Queue Board (Unreviewed sorted by PageRank descending)
-    unreviewed: list[PropositionState] = sorted(
-        [
-            p
-            for p in state.propositions.values()
-            if p.review_status == ReviewStatus.UNREVIEWED
-        ],
+    # ボード②：承認待ちボード（Unreviewed を PageRank 降順に表示）
+    unreviewed = sorted(
+        [p for p in state.propositions.values() if p.review_status == ReviewStatus.UNREVIEWED],
         key=lambda p: (-p.pagerank, p.name),
     )
-
     lines.extend([
         "## 2. Review Queue Board (`Unreviewed` — Sorted by PageRank)",
         "",
@@ -97,15 +253,15 @@ def render_markdown_boards(state: VaultState) -> str:
             warn = " ⚠️" if prop.has_disproved_dependency else ""
             progress = f"{prop.approval_points:.0f} / {prop.approval_threshold:.0f} pt"
             lines.append(
-                f"| {idx} | {_short_name(prop.name)}{warn} | {badge} | "
+                f"| {idx} | `{prop.name}`{warn} | {badge} | "
                 f"{prop.pagerank:.4f} | {progress} | `{prop.author}` |"
             )
     else:
         lines.append("_No propositions awaiting review._")
     lines.append("")
 
-    # Disputed & Warning Alerts
-    disputed_or_warn = sorted(
+    # 反証済み（Disproved）・疑義あり（Disputed）・反証依存警告の一覧
+    alerts = sorted(
         [
             p
             for p in state.propositions.values()
@@ -115,14 +271,14 @@ def render_markdown_boards(state: VaultState) -> str:
         ],
         key=lambda p: (-p.pagerank, p.name),
     )
-    if disputed_or_warn:
+    if alerts:
         lines.extend([
             "## Alerts: Disproved & Disputed Propositions",
             "",
             "| Proposition | Status | Details |",
             "| :--- | :--- | :--- |",
         ])
-        for prop in disputed_or_warn:
+        for prop in alerts:
             details: list[str] = []
             if prop.disproved_by:
                 details.append(f"Disproved by `{prop.disproved_by}`")
@@ -135,10 +291,10 @@ def render_markdown_boards(state: VaultState) -> str:
                     f"{prop.dispute_reason}"
                 )
             badge = f"`[{prop.machine_status.value} / {prop.review_status.value}]`"
-            lines.append(f"| {_short_name(prop.name)} | {badge} | {'; '.join(details)} |")
+            lines.append(f"| `{prop.name}` | {badge} | {'; '.join(details)} |")
         lines.append("")
 
-    # 2-Axis User Leaderboard
+    # 2 軸ユーザーランキング
     solvers = sorted_solver_leaderboard(state.users)
     reviewers = sorted_reviewer_leaderboard(state.users)
 
@@ -182,6 +338,7 @@ def write_outputs(
     markdown_path: Path | None = None,
     docs_dir: Path | None = None,
 ) -> None:
+    """`data/state.json`・`BOARDS.md`・`docs/state.json` をファイルへ書き出す。"""
     payload = json.dumps(state.to_dict(), indent=2, ensure_ascii=False) + "\n"
     if state_path is not None:
         state_path.parent.mkdir(parents=True, exist_ok=True)

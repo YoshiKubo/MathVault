@@ -1,4 +1,4 @@
-"""Multi-kernel verification runner (Lean 4, lean4lean, nanoda, axiom audit)."""
+"""多重カーネル検証ランナー（Lean 4 / lean4lean / nanoda）および公理監査。"""
 
 from __future__ import annotations
 
@@ -10,12 +10,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from mathvault.config import MathVaultConfig
-from mathvault.models import ExtractedProposition
+from mathvault.models import ExtractedProposition, MathVaultConfig
 
 
-@dataclass(slots=True)
+@dataclass
 class KernelResult:
+    """個別カーネル（または抽出ツール）の実行結果。"""
+
     name: str
     passed: bool
     duration_seconds: float
@@ -25,8 +26,10 @@ class KernelResult:
     stderr: str = ""
 
 
-@dataclass(slots=True)
+@dataclass
 class VerificationReport:
+    """全カーネル＋公理監査の総合レポート。"""
+
     passed: bool
     results: list[KernelResult] = field(default_factory=list)
     extracted_path: str | None = None
@@ -39,6 +42,7 @@ CommandExecutor = Callable[[list[str], Path, int], subprocess.CompletedProcess[s
 def default_executor(
     cmd: list[str], cwd: Path, timeout: int
 ) -> subprocess.CompletedProcess[str]:
+    """外部コマンドをタイムアウト付きで同期実行する標準ランナー。"""
     return subprocess.run(
         cmd,
         cwd=str(cwd),
@@ -58,6 +62,7 @@ def _exec_command(
     timeout: int,
     executor: CommandExecutor,
 ) -> KernelResult:
+    """コマンドを実行し、例外や終了コードを KernelResult へ統一変換する。"""
     start = time.monotonic()
     try:
         proc = executor(cmd, cwd, timeout)
@@ -77,6 +82,7 @@ def _exec_command(
             command=cmd,
             message=f"Timed out after {timeout}s",
         )
+
     passed = proc.returncode == 0
     return KernelResult(
         name=name,
@@ -92,6 +98,7 @@ def _exec_command(
 def _run_lean4(
     config: MathVaultConfig, modules: list[str], cwd: Path, executor: CommandExecutor
 ) -> KernelResult:
+    """カーネル①：公式 Lean 4 コンパイラ（`lake build`）。"""
     cmd = [*config.kernels.lean4_command, *modules]
     return _exec_command("lean4", cmd, cwd, config.kernels.timeout_seconds, executor)
 
@@ -99,6 +106,7 @@ def _run_lean4(
 def _run_lean4lean(
     config: MathVaultConfig, modules: list[str], cwd: Path, executor: CommandExecutor
 ) -> KernelResult:
+    """カーネル②：Lean 製外部型チェッカー（`lean4lean`）。"""
     cmd = [*config.kernels.lean4lean_command, *modules]
     return _exec_command("lean4lean", cmd, cwd, config.kernels.timeout_seconds, executor)
 
@@ -106,10 +114,16 @@ def _run_lean4lean(
 def _run_nanoda(
     config: MathVaultConfig, modules: list[str], cwd: Path, executor: CommandExecutor
 ) -> KernelResult:
+    """カーネル③：Rust 製独立型チェッカー（`lean4export` + `nanoda`）。
+
+    `nanoda_bin` は設定 JSON ファイル経由でエクスポートファイルと許可公理を受け取る。
+    Vault には未解決の Hypothesis（`sorryAx`）が含まれ得るため、`sorryAx` の可否や
+    Hypothesis/Verified の区別は後段の `mv-extract` とグラフ解析に委ね、
+    ここでは不正な独自 `axiom` の混入だけを厳しく遮断する。
+    """
     timeout = config.kernels.timeout_seconds
-    export_res = _exec_command(
-        "nanoda", [*config.kernels.lean4export_command, *modules], cwd, timeout, executor
-    )
+    export_cmd = [*config.kernels.lean4export_command, *modules]
+    export_res = _exec_command("nanoda", export_cmd, cwd, timeout, executor)
     if not export_res.passed:
         export_res.message = f"lean4export failed: {export_res.message}"
         return export_res
@@ -117,22 +131,19 @@ def _run_nanoda(
     with tempfile.TemporaryDirectory(prefix="mathvault-nanoda-") as tmpdir:
         export_path = Path(tmpdir) / "vault.export"
         export_path.write_text(export_res.stdout, encoding="utf-8")
+
         config_path = Path(tmpdir) / "nanoda_config.json"
-        config_path.write_text(
-            json.dumps(
-                {
-                    "export_file_path": str(export_path),
-                    "num_threads": 2,
-                    "stack_size_bytes": 33554432,
-                    "unpermitted_axiom_hard_error": True,
-                    "permitted_axioms": [*config.lean.allowed_axioms, "sorryAx"],
-                }
-            ),
-            encoding="utf-8",
-        )
-        nanoda_res = _exec_command(
-            "nanoda", [*config.kernels.nanoda_command, str(config_path)], cwd, timeout, executor
-        )
+        nanoda_cfg = {
+            "export_file_path": str(export_path),
+            "num_threads": 2,
+            "stack_size_bytes": 33554432,
+            "unpermitted_axiom_hard_error": True,
+            "permitted_axioms": [*config.lean.allowed_axioms, "sorryAx"],
+        }
+        config_path.write_text(json.dumps(nanoda_cfg), encoding="utf-8")
+
+        nanoda_cmd = [*config.kernels.nanoda_command, str(config_path)]
+        nanoda_res = _exec_command("nanoda", nanoda_cmd, cwd, timeout, executor)
         nanoda_res.duration_seconds += export_res.duration_seconds
         return nanoda_res
 
@@ -148,10 +159,11 @@ def audit_extracted_graph(
     extracted_path: Path,
     config: MathVaultConfig,
 ) -> list[str]:
-    """Check unauthorized axioms and disproof type validity in extracted JSON."""
+    """`mv-extract` の出力 JSON を検査し、不許可公理や不正な反証型を検出する。"""
     data = json.loads(extracted_path.read_text(encoding="utf-8"))
     allowed = set(config.lean.allowed_axioms)
     errors: list[str] = []
+
     for raw in data.get("propositions", []):
         prop = ExtractedProposition.from_dict(raw)
         bad_axioms = [ax for ax in prop.axioms if ax != "sorryAx" and ax not in allowed]
@@ -175,7 +187,7 @@ def run_all_kernels(
     run_extract: bool = True,
     executor: CommandExecutor = default_executor,
 ) -> VerificationReport:
-    """Execute all configured kernels and optionally run `mv-extract` + axiom audit."""
+    """設定された全カーネルを順次実行し、必要に応じて `mv-extract` 公理監査も行う。"""
     work_dir = cwd or Path.cwd()
     target_modules = modules or [config.lean.default_module]
     results: list[KernelResult] = []

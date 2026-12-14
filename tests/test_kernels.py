@@ -4,8 +4,8 @@ import json
 import subprocess
 from pathlib import Path
 
-from mathvault.config import MathVaultConfig
 from mathvault.kernels import audit_extracted_graph, run_all_kernels
+from mathvault.models import MathVaultConfig
 
 
 def test_run_all_kernels_success(tmp_path: Path):
