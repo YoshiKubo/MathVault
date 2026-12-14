@@ -13,8 +13,8 @@ kernels:
     - nanoda
   timeout_seconds: 600
   lean4_command: ["lake", "build"]
-  lean4lean_command: ["lake", "env", "lean4lean"]
-  lean4export_command: ["lake", "env", "lean4export"]
+  lean4lean_command: ["lake", "exe", "lean4lean"]
+  lean4export_command: ["lake", "exe", "lean4export"]
   nanoda_command: ["nanoda"]
 
 pagerank:

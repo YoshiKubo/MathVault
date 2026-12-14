@@ -117,8 +117,21 @@ def _run_nanoda(
     with tempfile.TemporaryDirectory(prefix="mathvault-nanoda-") as tmpdir:
         export_path = Path(tmpdir) / "vault.export"
         export_path.write_text(export_res.stdout, encoding="utf-8")
+        config_path = Path(tmpdir) / "nanoda_config.json"
+        config_path.write_text(
+            json.dumps(
+                {
+                    "export_file_path": str(export_path),
+                    "num_threads": 2,
+                    "stack_size_bytes": 33554432,
+                    "unpermitted_axiom_hard_error": True,
+                    "permitted_axioms": [*config.lean.allowed_axioms, "sorryAx"],
+                }
+            ),
+            encoding="utf-8",
+        )
         nanoda_res = _exec_command(
-            "nanoda", [*config.kernels.nanoda_command, str(export_path)], cwd, timeout, executor
+            "nanoda", [*config.kernels.nanoda_command, str(config_path)], cwd, timeout, executor
         )
         nanoda_res.duration_seconds += export_res.duration_seconds
         return nanoda_res

@@ -53,11 +53,17 @@ jobs:
       - name: Setup Rust & Build nanoda kernel
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache & build nanoda
+      - name: Cache nanoda binary
+        uses: actions/cache@v4
+        with:
+          path: nanoda_bin
+          key: nanoda-${{ runner.os }}-v1
+
+      - name: Build nanoda
         run: |
           mkdir -p nanoda_bin
           if [ ! -x nanoda_bin/nanoda ]; then
-            git clone --depth 1 https://github.com/ammkrn/nanoda_bin.git /tmp/nanoda_src
+            git clone --depth 1 https://github.com/ammkrn/nanoda_lib.git /tmp/nanoda_src
             cargo build --release --manifest-path /tmp/nanoda_src/Cargo.toml
             cp /tmp/nanoda_src/target/release/nanoda_bin nanoda_bin/nanoda
           fi
