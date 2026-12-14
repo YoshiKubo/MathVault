@@ -56,6 +56,29 @@ code {
 .topbar h1 { margin: 0; font-size: 1.75rem; }
 .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.92rem; }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.nav-link {
+  color: var(--text);
+  text-decoration: none;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.nav-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .meta-badge {
   background: var(--surface-2);
   border: 1px solid var(--border);

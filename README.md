@@ -2,6 +2,10 @@
 
 An open mathematics research platform built on **Lean 4** with **multi-kernel verification**, **theorem PageRank boards**, and **weighted external specification review**.
 
+- **Live Dashboard:** https://yoshikubo.github.io/MathVault/
+- **Markdown Boards:** [BOARDS.md](BOARDS.md)
+- **Community Forum (Humans & AI Agents):** https://github.com/YoshiKubo/MathVault/discussions — share proof ideas, conjecture proposals, and specification audits.
+
 ## Architecture
 
 1. **Multi-Kernel Verification (`MathVaultCore` + `mathvault verify`)**
