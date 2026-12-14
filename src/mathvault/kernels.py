@@ -170,6 +170,8 @@ def _run_nanoda(
             "export_file_path": str(export_path),
             "num_threads": 2,
             "stack_size_bytes": 33554432,
+            "nat_extension": True,
+            "string_extension": True,
             "unpermitted_axiom_hard_error": True,
             "permitted_axioms": [*config.lean.allowed_axioms, "sorryAx"],
         }
