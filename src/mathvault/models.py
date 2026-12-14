@@ -31,7 +31,7 @@ class KernelsConfig:
     required: tuple[str, ...] = ("lean4", "lean4lean", "nanoda")
     timeout_seconds: int = 600
     lean4_command: tuple[str, ...] = ("lake", "build")
-    lean4lean_command: tuple[str, ...] = ("lake", "exe", "lean4lean")
+    lean4lean_command: tuple[str, ...] = ("lake", "exe", "lean4lean", "-v")
     lean4export_command: tuple[str, ...] = ("lake", "exe", "lean4export")
     nanoda_command: tuple[str, ...] = ("nanoda",)
 

@@ -77,7 +77,7 @@ jobs:
         id: verify
         run: |
           set -o pipefail
-          ulimit -s unlimited || true
+          ulimit -s 65536 || true
           uv run mathvault verify --output /tmp/extracted_graph.json | tee /tmp/verify_report.txt
 
       - name: Comment verification summary on PR

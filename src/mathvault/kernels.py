@@ -123,14 +123,47 @@ def _run_nanoda(
     """
     timeout = config.kernels.timeout_seconds
     export_cmd = [*config.kernels.lean4export_command, *modules]
-    export_res = _exec_command("nanoda", export_cmd, cwd, timeout, executor)
-    if not export_res.passed:
-        export_res.message = f"lean4export failed: {export_res.message}"
-        return export_res
+    start = time.monotonic()
+    try:
+        export_proc = executor(export_cmd, cwd, timeout)
+    except FileNotFoundError as exc:
+        return KernelResult(
+            name="nanoda",
+            passed=False,
+            duration_seconds=time.monotonic() - start,
+            command=export_cmd,
+            message=f"lean4export executable not found: {exc}",
+        )
+    except subprocess.TimeoutExpired:
+        return KernelResult(
+            name="nanoda",
+            passed=False,
+            duration_seconds=time.monotonic() - start,
+            command=export_cmd,
+            message=f"lean4export timed out after {timeout}s",
+        )
+
+    export_elapsed = time.monotonic() - start
+    if export_proc.returncode != 0:
+        return KernelResult(
+            name="nanoda",
+            passed=False,
+            duration_seconds=export_elapsed,
+            command=export_cmd,
+            message=f"lean4export failed with code {export_proc.returncode}",
+            stdout=export_proc.stdout[-4000:],
+            stderr=export_proc.stderr[-4000:],
+        )
+
+    # Lake の進捗出力等が混ざる場合に備え、NDJSON の行（'{' で始まる行）だけを抽出する
+    ndjson_lines = [
+        line for line in export_proc.stdout.splitlines() if line.lstrip().startswith("{")
+    ]
+    ndjson_text = "\n".join(ndjson_lines) + ("\n" if ndjson_lines else "")
 
     with tempfile.TemporaryDirectory(prefix="mathvault-nanoda-") as tmpdir:
         export_path = Path(tmpdir) / "vault.export"
-        export_path.write_text(export_res.stdout, encoding="utf-8")
+        export_path.write_text(ndjson_text, encoding="utf-8")
 
         config_path = Path(tmpdir) / "nanoda_config.json"
         nanoda_cfg = {
@@ -144,7 +177,7 @@ def _run_nanoda(
 
         nanoda_cmd = [*config.kernels.nanoda_command, str(config_path)]
         nanoda_res = _exec_command("nanoda", nanoda_cmd, cwd, timeout, executor)
-        nanoda_res.duration_seconds += export_res.duration_seconds
+        nanoda_res.duration_seconds += export_elapsed
         return nanoda_res
 
 
