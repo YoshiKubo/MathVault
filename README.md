@@ -31,6 +31,14 @@ uv run mathvault render
 uv run pytest -v
 ```
 
+To preview the dashboard with sample test fixtures locally without touching production `data/` or `docs/`:
+
+```bash
+uv run mathvault aggregate --test
+uv run mathvault render --test
+uv run python -m http.server 8000 --directory .cache/test_preview/docs
+```
+
 ## Contributing a Theorem or Proof
 
 1. Add or prove theorems under `Vault/` (and import new modules in `Vault.lean`).

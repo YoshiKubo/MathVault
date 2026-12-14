@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -12,6 +13,9 @@ from mathvault.boards import aggregate_vault, write_outputs
 from mathvault.github_sync import check_pr_paths, sync_github_reviews
 from mathvault.kernels import run_all_kernels
 from mathvault.models import VaultState, load_config
+
+_TEST_FIXTURES = Path("tests/fixtures")
+_TEST_PREVIEW = Path(".cache/test_preview")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -36,11 +40,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_agg.add_argument("--reviewers", type=Path, default=Path("data/reviewers.yaml"))
     p_agg.add_argument("--attributions", type=Path, default=Path("data/attributions.yaml"))
     p_agg.add_argument("--output", type=Path, default=Path("data/state.json"))
+    p_agg.add_argument(
+        "--test",
+        action="store_true",
+        help="本番 data/ ではなく tests/fixtures/ を使い .cache/test_preview/ へ出力する",
+    )
 
     p_render = sub.add_parser("render", help="BOARDS.md と docs/state.json を生成する")
     p_render.add_argument("--state", type=Path, default=Path("data/state.json"))
     p_render.add_argument("--markdown", type=Path, default=Path("BOARDS.md"))
     p_render.add_argument("--docs", type=Path, default=Path("docs"))
+    p_render.add_argument(
+        "--test",
+        action="store_true",
+        help="テスト用プレビュー（.cache/test_preview/docs）を生成する",
+    )
 
     p_sync = sub.add_parser("sync-github", help="GitHub のレビュー・コメントを台帳へ同期する")
     p_sync.add_argument("--repo", required=True, help="owner/repo 形式のリポジトリ名")
@@ -77,25 +91,55 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if report.passed else 1
 
     if args.command == "aggregate":
+        if args.test:
+            extracted = _TEST_FIXTURES / "extracted_graph.json"
+            reviews = _TEST_FIXTURES / "reviews.jsonl"
+            reviewers = _TEST_FIXTURES / "reviewers.yaml"
+            attributions = _TEST_FIXTURES / "attributions.yaml"
+            output = _TEST_PREVIEW / "state.json"
+        else:
+            extracted = args.extracted
+            reviews = args.reviews
+            reviewers = args.reviewers
+            attributions = args.attributions
+            output = args.output
+
         state = aggregate_vault(
-            extracted_path=args.extracted,
-            reviews_path=args.reviews,
-            reviewers_path=args.reviewers,
-            attributions_path=args.attributions,
+            extracted_path=extracted,
+            reviews_path=reviews,
+            reviewers_path=reviewers,
+            attributions_path=attributions,
             config=config,
         )
-        write_outputs(state, state_path=args.output)
+        write_outputs(state, state_path=output)
         print(
             f"Aggregated {state.summary['total_propositions']} propositions "
-            f"and {state.summary['total_users']} users -> {args.output}"
+            f"and {state.summary['total_users']} users -> {output}"
         )
         return 0
 
     if args.command == "render":
-        raw_state = json.loads(args.state.read_text(encoding="utf-8"))
+        if args.test:
+            state_path = _TEST_PREVIEW / "state.json"
+            markdown_path = _TEST_PREVIEW / "BOARDS.md"
+            docs_dir = _TEST_PREVIEW / "docs"
+        else:
+            state_path = args.state
+            markdown_path = args.markdown
+            docs_dir = args.docs
+
+        raw_state = json.loads(state_path.read_text(encoding="utf-8"))
         state = VaultState.from_dict(raw_state)
-        write_outputs(state, markdown_path=args.markdown, docs_dir=args.docs)
-        print(f"Rendered {args.markdown} and {args.docs / 'state.json'}")
+        write_outputs(state, markdown_path=markdown_path, docs_dir=docs_dir)
+
+        if args.test:
+            # テスト用ダッシュボードをそのままブラウザ確認できるよう静的アセットをコピーする
+            for asset in ("index.html", "style.css", "app.js"):
+                src = Path("docs") / asset
+                if src.exists():
+                    shutil.copy2(src, docs_dir / asset)
+
+        print(f"Rendered {markdown_path} and {docs_dir / 'state.json'}")
         return 0
 
     if args.command == "sync-github":

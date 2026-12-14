@@ -1,1 +1,1 @@
-import Vault.Examples.Basic
+import Vault.Init

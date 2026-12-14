@@ -1,232 +1,36 @@
 {
-  "generated_at": "2026-12-14T14:52:15+00:00",
+  "generated_at": "2026-12-14T18:07:30+00:00",
   "lean_version": "4.36.0",
   "summary": {
-    "total_propositions": 7,
+    "total_propositions": 1,
     "machine_counts": {
-      "Hypothesis": 1,
-      "Conditional": 3,
-      "Verified": 2,
-      "Disproved": 1
+      "Hypothesis": 0,
+      "Conditional": 0,
+      "Verified": 1,
+      "Disproved": 0
     },
     "review_counts": {
-      "Unreviewed": 4,
-      "Approved": 2,
-      "Disputed": 1
+      "Unreviewed": 1,
+      "Approved": 0,
+      "Disputed": 0
     },
-    "disproved_dependency_warnings": 1,
-    "total_users": 5
+    "disproved_dependency_warnings": 0,
+    "total_users": 1
   },
   "propositions": {
-    "Vault.Examples.add_comm_self": {
-      "name": "Vault.Examples.add_comm_self",
-      "module": "Vault.Examples.Basic",
+    "Vault.Init.add_comm_self": {
+      "name": "Vault.Init.add_comm_self",
+      "module": "Vault.Init",
       "type_pretty": "∀ (n : Nat), n + n = 2 * n",
-      "author": "dave_solver",
-      "solver": "dave_solver",
-      "machine_status": "Verified",
-      "review_status": "Approved",
-      "dispute_state": "none",
-      "pagerank": 0.097347,
-      "dependencies": [],
-      "dependents": [],
-      "unresolved_hypotheses": [],
-      "has_disproved_dependency": false,
-      "disproved_dependencies": [],
-      "disproof_of": null,
-      "disproved_by": null,
-      "unauthorized_axioms": [],
-      "direct_domino_count": 0,
-      "total_downstream_count": 0,
-      "approval_points": 120.0,
-      "approval_threshold": 100.0,
-      "approvers": {
-        "alice_math": 40.0,
-        "bob_lean": 40.0,
-        "carol_auditor": 40.0
-      },
-      "dispute_initiator": null,
-      "dispute_reason": "",
-      "dispute_confirm_points": 0.0,
-      "dispute_reject_points": 0.0
-    },
-    "Vault.Examples.all_primes_odd": {
-      "name": "Vault.Examples.all_primes_odd",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (p : Nat), Vault.Examples.IsPrime p → p % 2 = 1",
-      "author": "dave_solver",
-      "solver": null,
-      "machine_status": "Disproved",
-      "review_status": "Disputed",
-      "dispute_state": "confirmed",
-      "pagerank": 0.180092,
-      "dependencies": [],
-      "dependents": [
-        "Vault.Examples.consequence_of_false_hyp"
-      ],
-      "unresolved_hypotheses": [],
-      "has_disproved_dependency": false,
-      "disproved_dependencies": [],
-      "disproof_of": null,
-      "disproved_by": "Vault.Examples.all_primes_odd_disproof",
-      "unauthorized_axioms": [],
-      "direct_domino_count": 0,
-      "total_downstream_count": 0,
-      "approval_points": 0.0,
-      "approval_threshold": 100.0,
-      "approvers": {},
-      "dispute_initiator": "carol_auditor",
-      "dispute_reason": "p = 2 is prime and even; statement is false",
-      "dispute_confirm_points": 115.0,
-      "dispute_reject_points": 0.0
-    },
-    "Vault.Examples.all_primes_odd_disproof": {
-      "name": "Vault.Examples.all_primes_odd_disproof",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "¬∀ (p : Nat), Vault.Examples.IsPrime p → p % 2 = 1",
-      "author": "carol_auditor",
-      "solver": "carol_auditor",
+      "author": "YoshiKubo",
+      "solver": "YoshiKubo",
       "machine_status": "Verified",
       "review_status": "Unreviewed",
       "dispute_state": "none",
-      "pagerank": 0.097347,
+      "pagerank": 1.0,
       "dependencies": [],
       "dependents": [],
       "unresolved_hypotheses": [],
-      "has_disproved_dependency": false,
-      "disproved_dependencies": [],
-      "disproof_of": "Vault.Examples.all_primes_odd",
-      "disproved_by": null,
-      "unauthorized_axioms": [],
-      "direct_domino_count": 0,
-      "total_downstream_count": 0,
-      "approval_points": 0.0,
-      "approval_threshold": 100.0,
-      "approvers": {},
-      "dispute_initiator": null,
-      "dispute_reason": "",
-      "dispute_confirm_points": 0.0,
-      "dispute_reject_points": 0.0
-    },
-    "Vault.Examples.consequence_of_false_hyp": {
-      "name": "Vault.Examples.consequence_of_false_hyp",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "Vault.Examples.IsPrime 2 → 2 % 2 = 1",
-      "author": "dave_solver",
-      "solver": null,
-      "machine_status": "Conditional",
-      "review_status": "Unreviewed",
-      "dispute_state": "none",
-      "pagerank": 0.097347,
-      "dependencies": [
-        "Vault.Examples.all_primes_odd"
-      ],
-      "dependents": [],
-      "unresolved_hypotheses": [],
-      "has_disproved_dependency": true,
-      "disproved_dependencies": [
-        "Vault.Examples.all_primes_odd"
-      ],
-      "disproof_of": null,
-      "disproved_by": null,
-      "unauthorized_axioms": [],
-      "direct_domino_count": 0,
-      "total_downstream_count": 0,
-      "approval_points": 0.0,
-      "approval_threshold": 100.0,
-      "approvers": {},
-      "dispute_initiator": null,
-      "dispute_reason": "",
-      "dispute_confirm_points": 0.0,
-      "dispute_reject_points": 0.0
-    },
-    "Vault.Examples.goldbach_even_gt_two": {
-      "name": "Vault.Examples.goldbach_even_gt_two",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (n : Nat), n ≥ 4 → n % 2 = 0 → ∃ p q, Vault.Examples.IsPrime p ∧ Vault.Examples.IsPrime q ∧ n = p + q",
-      "author": "alice_math",
-      "solver": null,
-      "machine_status": "Hypothesis",
-      "review_status": "Approved",
-      "dispute_state": "none",
-      "pagerank": 0.250427,
-      "dependencies": [],
-      "dependents": [
-        "Vault.Examples.goldbach_sum_three_primes"
-      ],
-      "unresolved_hypotheses": [],
-      "has_disproved_dependency": false,
-      "disproved_dependencies": [],
-      "disproof_of": null,
-      "disproved_by": null,
-      "unauthorized_axioms": [],
-      "direct_domino_count": 2,
-      "total_downstream_count": 2,
-      "approval_points": 115.0,
-      "approval_threshold": 100.0,
-      "approvers": {
-        "bob_lean": 40.0,
-        "carol_auditor": 40.0,
-        "eve_reviewer": 35.0
-      },
-      "dispute_initiator": null,
-      "dispute_reason": "",
-      "dispute_confirm_points": 0.0,
-      "dispute_reject_points": 0.0
-    },
-    "Vault.Examples.goldbach_sum_three_primes": {
-      "name": "Vault.Examples.goldbach_sum_three_primes",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (n : Nat),\n  n ≥ 7 →\n    n % 2 = 1 → ∃ p q r, Vault.Examples.IsPrime p ∧ Vault.Examples.IsPrime q ∧ Vault.Examples.IsPrime r ∧ n = p + q + r",
-      "author": "dave_solver",
-      "solver": null,
-      "machine_status": "Conditional",
-      "review_status": "Unreviewed",
-      "dispute_state": "none",
-      "pagerank": 0.180092,
-      "dependencies": [
-        "Vault.Examples.goldbach_even_gt_two"
-      ],
-      "dependents": [
-        "Vault.Examples.goldbach_weak_corollary"
-      ],
-      "unresolved_hypotheses": [
-        "Vault.Examples.goldbach_even_gt_two"
-      ],
-      "has_disproved_dependency": false,
-      "disproved_dependencies": [],
-      "disproof_of": null,
-      "disproved_by": null,
-      "unauthorized_axioms": [],
-      "direct_domino_count": 0,
-      "total_downstream_count": 0,
-      "approval_points": 40.0,
-      "approval_threshold": 100.0,
-      "approvers": {
-        "alice_math": 40.0
-      },
-      "dispute_initiator": null,
-      "dispute_reason": "",
-      "dispute_confirm_points": 0.0,
-      "dispute_reject_points": 0.0
-    },
-    "Vault.Examples.goldbach_weak_corollary": {
-      "name": "Vault.Examples.goldbach_weak_corollary",
-      "module": "Vault.Examples.Basic",
-      "type_pretty": "∀ (n : Nat),\n  n ≥ 9 →\n    n % 2 = 1 → ∃ p q r, Vault.Examples.IsPrime p ∧ Vault.Examples.IsPrime q ∧ Vault.Examples.IsPrime r ∧ n = p + q + r",
-      "author": "dave_solver",
-      "solver": null,
-      "machine_status": "Conditional",
-      "review_status": "Unreviewed",
-      "dispute_state": "none",
-      "pagerank": 0.097347,
-      "dependencies": [
-        "Vault.Examples.goldbach_sum_three_primes"
-      ],
-      "dependents": [],
-      "unresolved_hypotheses": [
-        "Vault.Examples.goldbach_even_gt_two"
-      ],
       "has_disproved_dependency": false,
       "disproved_dependencies": [],
       "disproof_of": null,
@@ -243,92 +47,23 @@
       "dispute_reject_points": 0.0
     }
   },
-  "edges": [
-    [
-      "Vault.Examples.consequence_of_false_hyp",
-      "Vault.Examples.all_primes_odd"
-    ],
-    [
-      "Vault.Examples.goldbach_sum_three_primes",
-      "Vault.Examples.goldbach_even_gt_two"
-    ],
-    [
-      "Vault.Examples.goldbach_weak_corollary",
-      "Vault.Examples.goldbach_sum_three_primes"
-    ]
-  ],
+  "edges": [],
   "users": {
-    "alice_math": {
-      "username": "alice_math",
-      "solver_score": 0.0,
-      "verified_count": 0,
-      "verified_propositions": [],
-      "reviewer_score": 62.0,
-      "base_score": 10.0,
-      "external_boost": 40.0,
-      "community_delta": 12.0,
-      "penalties": 0.0,
-      "credentials": [
-        "Peer-reviewed Number Theory publications"
-      ]
-    },
-    "bob_lean": {
-      "username": "bob_lean",
-      "solver_score": 0.0,
-      "verified_count": 0,
-      "verified_propositions": [],
-      "reviewer_score": 54.0,
-      "base_score": 10.0,
-      "external_boost": 35.0,
-      "community_delta": 9.0,
-      "penalties": 0.0,
-      "credentials": [
-        "Mathlib contributor"
-      ]
-    },
-    "carol_auditor": {
-      "username": "carol_auditor",
-      "solver_score": 0.097347,
+    "YoshiKubo": {
+      "username": "YoshiKubo",
+      "solver_score": 1.0,
       "verified_count": 1,
       "verified_propositions": [
-        "Vault.Examples.all_primes_odd_disproof"
+        "Vault.Init.add_comm_self"
       ],
-      "reviewer_score": 59.0,
+      "reviewer_score": 40.0,
       "base_score": 10.0,
       "external_boost": 30.0,
-      "community_delta": 19.0,
-      "penalties": 0.0,
-      "credentials": [
-        "Formal verification researcher"
-      ]
-    },
-    "eve_reviewer": {
-      "username": "eve_reviewer",
-      "solver_score": 0.0,
-      "verified_count": 0,
-      "verified_propositions": [],
-      "reviewer_score": 42.0,
-      "base_score": 10.0,
-      "external_boost": 25.0,
-      "community_delta": 7.0,
-      "penalties": 0.0,
-      "credentials": [
-        "Algebraic geometry PhD"
-      ]
-    },
-    "dave_solver": {
-      "username": "dave_solver",
-      "solver_score": 0.097347,
-      "verified_count": 1,
-      "verified_propositions": [
-        "Vault.Examples.add_comm_self"
-      ],
-      "reviewer_score": 10.0,
-      "base_score": 10.0,
-      "external_boost": 0.0,
       "community_delta": 0.0,
       "penalties": 0.0,
-      "credentials": []
+      "credentials": [
+        "MathVault maintainer"
+      ]
     }
   }
 }

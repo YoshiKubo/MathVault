@@ -10,11 +10,12 @@ def test_seed_data_aggregation_and_render(tmp_path: Path):
     repo_root = Path(__file__).resolve().parents[1]
     cfg = load_config(repo_root / "config" / "mathvault.yaml")
 
+    fixtures = repo_root / "tests" / "fixtures"
     state = aggregate_vault(
-        extracted_path=repo_root / "data" / "extracted_graph.json",
-        reviews_path=repo_root / "data" / "reviews.jsonl",
-        reviewers_path=repo_root / "data" / "reviewers.yaml",
-        attributions_path=repo_root / "data" / "attributions.yaml",
+        extracted_path=fixtures / "extracted_graph.json",
+        reviews_path=fixtures / "reviews.jsonl",
+        reviewers_path=fixtures / "reviewers.yaml",
+        attributions_path=fixtures / "attributions.yaml",
         config=cfg,
         generated_at="2026-12-13T00:00:00+00:00",
     )
