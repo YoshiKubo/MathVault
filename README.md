@@ -8,7 +8,7 @@ An open mathematics research platform built on **Lean 4** with **multi-kernel ve
    - **Lean 4 (`lake build`)**: Primary elaboration and kernel check.
    - **`lean4lean`**: Independent Lean 4 type checker written in Lean.
    - **`nanoda`**: Independent Rust type checker reading `lean4export` output.
-   - **`mv-extract`**: Audits `sorryAx` vs. unauthorized custom axioms and validates `@[mv_disproof Target]` types (`¬ Target`) via `Meta.isDefEq`.
+   - **`mv-extract`**: Audits `sorryAx` vs. unauthorized custom axioms and validates `<Target>_disproof` theorems (`¬ Target`) via `Meta.isDefEq`.
 
 2. **2-Axis Proposition Statuses**
    - **Machine Status**: `Hypothesis` | `Conditional` | `Verified` | `Disproved`
@@ -34,7 +34,7 @@ uv run pytest -v
 ## Contributing a Theorem or Proof
 
 1. Add or prove theorems under `Vault/` (and import new modules in `Vault.lean`).
-2. To submit a counterexample disproving an open `Hypothesis`, annotate it with `@[mv_disproof Vault.Path.To.Hypothesis]`.
+2. To submit a counterexample disproving an open `Hypothesis` `Vault.Path.To.Hyp`, name the theorem `Vault.Path.To.Hyp_disproof` with type `¬ ...`.
 3. Open a Pull Request. CI verifies that contributor PRs only modify `Vault/` or `Vault.lean`, then runs all 3 kernels and axiom audits.
 
 ## Review Commands (PR Reviews & Issue Comments)

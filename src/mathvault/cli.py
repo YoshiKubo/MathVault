@@ -68,6 +68,10 @@ def main(argv: list[str] | None = None) -> int:
         for res in report.results:
             status = "PASS" if res.passed else "FAIL"
             print(f"[{status}] {res.name} ({res.duration_seconds:.2f}s): {res.message}")
+            if not res.passed:
+                detail = (res.stderr or res.stdout).strip()
+                if detail:
+                    print(detail)
         for err in report.audit_errors:
             print(f"[AUDIT ERROR] {err}", file=sys.stderr)
         return 0 if report.passed else 1

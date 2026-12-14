@@ -76,6 +76,8 @@ jobs:
       - name: Run Multi-Kernel Verification (Lean 4 + lean4lean + nanoda + Axiom Audit)
         id: verify
         run: |
+          set -o pipefail
+          ulimit -s unlimited || true
           uv run mathvault verify --output /tmp/extracted_graph.json | tee /tmp/verify_report.txt
 
       - name: Comment verification summary on PR

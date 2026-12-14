@@ -1,5 +1,4 @@
 import Lean
-import MathVaultCore.Attributes
 
 namespace MathVaultCore.Extract
 
@@ -36,6 +35,24 @@ def isTrackedTheorem (prefixStr : String) (name : Name) (info : ConstantInfo) : 
       !hasSubstr s "_private" &&
       !hasSubstr s "._"
   | _ => false
+
+/-- `<TargetName>_disproof` という命名規則から反証対象命題名を推測する。
+    `Vault/` 側が `import Lean` に依存せずに済むため、外部カーネル（`lean4lean` / `nanoda`）が
+    Lean コンパイラ内部まで型チェックしてクラッシュする問題を回避できる。 -/
+def disproofCandidateName (env : Environment) (name : Name) : Option Name :=
+  match name with
+  | .str parent component =>
+    let suffix := "_disproof"
+    if component.endsWith suffix then
+      let parts := component.splitOn suffix
+      if parts.length == 2 && parts[1]! == "" then
+        let candidate := Name.str parent parts[0]!
+        if env.contains candidate then some candidate else none
+      else
+        none
+    else
+      none
+  | _ => none
 
 /-- 対象定理の証明項を辿り、
     1) 直接依存している他の追跡対象 `Vault.*` 定理一覧
@@ -146,22 +163,11 @@ def parseArgs (args : List String) : IO (Array Name × Option System.FilePath ×
     mods := #[`Vault]
   return (mods, outPath, prefixStr)
 
-/-- `loadExts := true` で環境拡張（`mvDisproofExt`）を復元した状態で `.olean` を読み込む。
-    `enableInitializersExecution` が必須なため `unsafe` 実装を `@[implemented_by]` で接続する。 -/
-unsafe def importVaultEnvImpl (imports : Array Import) : IO Environment := do
-  enableInitializersExecution
-  importModules imports {} (trustLevel := 1024) (loadExts := true)
-
-@[implemented_by importVaultEnvImpl]
-def importVaultEnv (imports : Array Import) : IO Environment :=
-  importModules imports {} (trustLevel := 1024)
-
 def runExtract (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let (mods, outPath, prefixStr) ← parseArgs args
   let imports := mods.map fun m => { module := m : Import }
-  let env ← importVaultEnv imports
-  let disproofMap := mvDisproofExt.getState env
+  let env ← importModules imports {} (trustLevel := 1024)
 
   let mut records : Array PropRecord := #[]
   for (name, info) in env.constants.toList do
@@ -172,7 +178,7 @@ def runExtract (args : List String) : IO UInt32 := do
       let (deps, hasDirectSorry) := collectDirectSorryAndDeps env prefixStr name
       let axioms ← getAxiomsFor env name
       let typePretty ← formatTypePretty env info.type
-      let disproofTarget : Option Name := disproofMap[name]?
+      let disproofTarget := disproofCandidateName env name
       let disproofValid ← match disproofTarget with
         | some target =>
           let ok ← checkDisproofType env name target

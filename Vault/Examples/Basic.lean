@@ -1,5 +1,3 @@
-import MathVaultCore.Attributes
-
 namespace Vault.Examples
 
 /-- Lightweight primality predicate in core Nat so examples compile fast without heavy imports. -/
@@ -46,8 +44,7 @@ theorem goldbach_weak_corollary :
 theorem all_primes_odd : ∀ p : Nat, IsPrime p → p % 2 = 1 := by
   sorry
 
-/-- 6. Disproof of `all_primes_odd` using counterexample p = 2. -/
-@[mv_disproof Vault.Examples.all_primes_odd]
+/-- 6. Disproof of `all_primes_odd` using counterexample p = 2 (`<Target>_disproof` convention). -/
 theorem all_primes_odd_disproof : ¬ (∀ p : Nat, IsPrime p → p % 2 = 1) := by
   intro h
   have h2 : IsPrime 2 := by
