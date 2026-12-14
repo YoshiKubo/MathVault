@@ -59,4 +59,8 @@ theorem consequence_of_false_hyp : IsPrime 2 → 2 % 2 = 1 := by
   intro hp
   exact all_primes_odd 2 hp
 
+/-- 8. Temporary CI verification lemma (PR test). -/
+theorem add_zero_right (n : Nat) : n + 0 = n := by
+  omega
+
 end Vault.Examples
