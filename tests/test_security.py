@@ -52,11 +52,18 @@ def test_sync_github_reviews_with_mock_transport(tmp_path: Path):
                 json=[
                     {
                         "id": 101,
-                        "user": {"login": "alice_math"},
+                        "user": {"login": "alice_math", "type": "User"},
                         "body": "/approve Vault.Examples.add_comm_self",
                         "created_at": "2026-12-10T10:00:00Z",
                         "html_url": "https://github.com/org/repo/issues/1#issuecomment-101",
-                    }
+                    },
+                    {
+                        "id": 102,
+                        "user": {"login": "github-actions[bot]", "type": "Bot"},
+                        "body": "/approve Vault.Examples.add_comm_self",
+                        "created_at": "2026-12-10T10:01:00Z",
+                        "html_url": "https://github.com/org/repo/issues/1#issuecomment-102",
+                    },
                 ],
             )
         if request.url.path.endswith("/pulls"):
@@ -76,15 +83,36 @@ def test_sync_github_reviews_with_mock_transport(tmp_path: Path):
                 json=[
                     {
                         "id": 202,
-                        "user": {"login": "bob_lean"},
+                        "user": {"login": "bob_lean", "type": "User"},
                         "state": "APPROVED",
-                        "body": "Statement looks accurate",
+                        "body": "Statement looks accurate\n/approve Vault.Examples.new_lemma",
                         "submitted_at": "2026-12-10T12:00:00Z",
                         "html_url": "https://github.com/org/repo/pull/5#pullrequestreview-202",
-                    }
+                    },
+                    {
+                        "id": 203,
+                        "user": {"login": "typo_reviewer", "type": "User"},
+                        "state": "APPROVED",
+                        "body": "LGTM on the typo fix!",
+                        "submitted_at": "2026-12-10T12:05:00Z",
+                        "html_url": "https://github.com/org/repo/pull/5#pullrequestreview-203",
+                    },
                 ],
             )
         return httpx.Response(404)
+
+    extracted = tmp_path / "extracted.json"
+    extracted.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {"name": "Vault.Examples.add_comm_self", "type_pretty": "∀ n, n = n"},
+                    {"name": "Vault.Examples.new_lemma", "type_pretty": "True"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
 
     reviews_file = tmp_path / "reviews.jsonl"
     client = httpx.Client(transport=httpx.MockTransport(handler), base_url="https://api.github.com")
@@ -94,6 +122,7 @@ def test_sync_github_reviews_with_mock_transport(tmp_path: Path):
         token="test-token",
         reviews_path=reviews_file,
         client=client,
+        extracted_path=extracted,
     )
     assert added == 2
 
@@ -103,13 +132,17 @@ def test_sync_github_reviews_with_mock_transport(tmp_path: Path):
         token="test-token",
         reviews_path=reviews_file,
         client=client,
+        extracted_path=extracted,
     )
     assert added_again == 0
 
     events = load_review_events(reviews_file)
     assert len(events) == 2
     assert events[0].proposition == "Vault.Examples.add_comm_self"
+    assert events[0].type_hash != ""
     assert events[1].proposition == "Vault.Examples.new_lemma"
+    assert events[1].type_hash != ""
+    assert all(e.actor not in ("github-actions[bot]", "typo_reviewer") for e in events)
     first_line = reviews_file.read_text(encoding="utf-8").splitlines()[0]
     assert json.loads(first_line)["actor"] == "alice_math"
 
@@ -344,3 +377,134 @@ def test_cli_check_pr_paths_files_from(tmp_path: Path, monkeypatch):
     files_list.write_text("--help\n", encoding="utf-8")
     bad_code = main(["check-pr-paths", "--files-from", str(files_list)])
     assert bad_code == 1
+
+
+def test_cli_classify_pr_strict_immutability_blocks_rewrite_delete_and_sorry_regression(
+    tmp_path: Path,
+):
+    from mathvault.cli import main
+
+    base = tmp_path / "base.json"
+    base.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {"name": "Vault.A", "type_pretty": "P", "has_direct_sorry": True},
+                    {"name": "Vault.B", "type_pretty": "Q", "has_direct_sorry": False},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # 1) Proof-Only PR closing sorry without changing existing statements -> passes
+    head_ok = tmp_path / "head_ok.json"
+    head_ok.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {"name": "Vault.A", "type_pretty": "P", "has_direct_sorry": False},
+                    {"name": "Vault.B", "type_pretty": "Q", "has_direct_sorry": False},
+                    {"name": "Vault.C", "type_pretty": "R", "has_direct_sorry": True},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        main(["classify-pr", "--base", str(base), "--head", str(head_ok), "--strict-immutability"])
+        == 0
+    )
+
+    # 2) Statement rewrite on Vault.B -> blocked (exit code 1)
+    head_rewrite = tmp_path / "head_rewrite.json"
+    head_rewrite.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {"name": "Vault.A", "type_pretty": "P", "has_direct_sorry": True},
+                    {"name": "Vault.B", "type_pretty": "True", "has_direct_sorry": False},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        main(
+            [
+                "classify-pr",
+                "--base",
+                str(base),
+                "--head",
+                str(head_rewrite),
+                "--strict-immutability",
+            ]
+        )
+        == 1
+    )
+
+    # 3) Deleting existing proposition Vault.B -> blocked
+    head_delete = tmp_path / "head_delete.json"
+    head_delete.write_text(
+        json.dumps(
+            {"propositions": [{"name": "Vault.A", "type_pretty": "P", "has_direct_sorry": True}]}
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        main(
+            [
+                "classify-pr",
+                "--base",
+                str(base),
+                "--head",
+                str(head_delete),
+                "--strict-immutability",
+            ]
+        )
+        == 1
+    )
+
+    # 4) Re-introducing sorry into verified Vault.B -> blocked
+    head_sorry = tmp_path / "head_sorry.json"
+    head_sorry.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {"name": "Vault.A", "type_pretty": "P", "has_direct_sorry": True},
+                    {"name": "Vault.B", "type_pretty": "Q", "has_direct_sorry": True},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        main(
+            [
+                "classify-pr",
+                "--base",
+                str(base),
+                "--head",
+                str(head_sorry),
+                "--strict-immutability",
+            ]
+        )
+        == 1
+    )
+
+    # 5) Maintainer bypass label allows cleanup/refactor when needed
+    assert (
+        main(
+            [
+                "classify-pr",
+                "--base",
+                str(base),
+                "--head",
+                str(head_delete),
+                "--strict-immutability",
+                "--labels",
+                "maintainer-infra",
+            ]
+        )
+        == 0
+    )

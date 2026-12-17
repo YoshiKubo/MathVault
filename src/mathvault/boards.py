@@ -18,6 +18,7 @@ from mathvault.models import (
     PropositionState,
     ReviewStatus,
     VaultState,
+    compute_type_hash,
 )
 from mathvault.reviews import (
     ExternalReviewerProfile,
@@ -111,6 +112,7 @@ def aggregate_vault(
         solver_weights_map[prop.name] = dict(attr.get("solver_weights") or {})
 
     # 3. レビュー台帳を時系列リプレイし、第2軸ステータスと Reviewer スコアを算出
+    current_type_hashes = {p.name: compute_type_hash(p.type_pretty) for p in extracted}
     review_res = evaluate_reviews(
         proposition_names=[p.name for p in extracted],
         machine_statuses=graph_res.machine_statuses,
@@ -118,6 +120,7 @@ def aggregate_vault(
         events=events,
         external_profiles=external_profiles,
         config=config,
+        current_type_hashes=current_type_hashes,
     )
 
     # 3.5. Supervisor 監視用の中立なグラフ構造指標（連結成分内の Approved 有無など）を算出

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import subprocess
@@ -13,10 +12,9 @@ from typing import Any
 import httpx
 import yaml
 
-from mathvault.models import ExtractedProposition, ReviewAction, ReviewEvent, SecurityConfig
+from mathvault.models import ExtractedProposition, ReviewEvent, SecurityConfig, compute_type_hash
 from mathvault.reviews import parse_review_commands
 
-_PR_PROP_RE = re.compile(r"Vault\.[A-Za-z0-9_.]+")
 _NEXT_LINK_RE = re.compile(r'<([^>]+)>;\s*rel="next"')
 
 # 検証環境・カーネル回避につながる危険構文の検出パターン（Vault/ 内では禁止）
@@ -246,9 +244,28 @@ def append_review_events(path: Path, new_events: list[ReviewEvent]) -> int:
     return len(to_add)
 
 
-def _find_proposition_name(text: str) -> str | None:
-    match = _PR_PROP_RE.search(text)
-    return match.group(0) if match else None
+def _is_human_github_user(user_obj: dict[str, Any] | None) -> bool:
+    """Bot アカウント（`type != "User"` や `[bot]` 末尾）を除外して人間アカウントのみ許可する。"""
+    if not user_obj:
+        return False
+    login = str(user_obj.get("login") or "")
+    if not login or login.endswith("[bot]"):
+        return False
+    user_type = user_obj.get("type")
+    if user_type is not None and user_type != "User":
+        return False
+    return True
+
+
+def _load_type_hashes(extracted_path: Path | None) -> dict[str, str]:
+    if extracted_path is None or not extracted_path.exists():
+        return {}
+    raw = json.loads(extracted_path.read_text(encoding="utf-8"))
+    return {
+        str(p["name"]): compute_type_hash(str(p.get("type_pretty", "")))
+        for p in raw.get("propositions", [])
+        if p.get("name")
+    }
 
 
 def _get_all_pages(
@@ -285,8 +302,9 @@ def sync_github_reviews(
     reviews_path: Path,
     api_base: str = "https://api.github.com",
     client: httpx.Client | None = None,
+    extracted_path: Path | None = None,
 ) -> int:
-    """GitHub の Issue/PR コメントおよび PR レビューを取得し、台帳へ同期する。"""
+    """GitHub の Issue/PR コメントおよび PR レビューから明示コマンドのみを台帳へ同期する。"""
     headers: dict[str, str] = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
@@ -294,12 +312,13 @@ def sync_github_reviews(
     if token:
         headers["Authorization"] = f"Bearer {token}"
 
+    type_hashes = _load_type_hashes(extracted_path)
     own_client = client is None
     http = client or httpx.Client(base_url=api_base, headers=headers, timeout=30.0)
     collected: list[ReviewEvent] = []
 
     try:
-        # 1. Issue / PR コメント内のスラッシュコマンド（/approve, /dispute 等）を全ページ収集
+        # 1. Issue / PR コメント内の明示コマンド（/approve Vault.xxx 等）を全ページ収集
         comments = _get_all_pages(
             http,
             f"/repos/{repo}/issues/comments",
@@ -307,11 +326,14 @@ def sync_github_reviews(
             headers=headers,
         )
         for comment in comments:
-            user = (comment.get("user") or {}).get("login")
+            user_obj = comment.get("user") or {}
+            if not _is_human_github_user(user_obj):
+                continue
+            user = str(user_obj["login"])
             body = comment.get("body") or ""
             created_at = comment.get("created_at") or ""
             comment_id = comment.get("id")
-            if not user or not body:
+            if not body:
                 continue
             collected.extend(
                 parse_review_commands(
@@ -319,12 +341,13 @@ def sync_github_reviews(
                     actor=user,
                     timestamp=created_at,
                     source=comment.get("html_url") or f"issue_comment:{comment_id}",
-                    default_proposition=_find_proposition_name(body),
+                    default_proposition=None,
                     event_id_prefix=f"gh-ic-{comment_id}",
                 )
             )
 
-        # 2. Pull Request 本体のレビュー（Approve / Request changes）を全ページ収集
+        # 2. Pull Request 本体のレビュー本文にある明示コマンドを全ページ収集
+        #    通常の GitHub Approve ボタン押下による暗黙承認は誤爆・釣りPR悪用防止のため廃止
         prs = _get_all_pages(
             http,
             f"/repos/{repo}/pulls",
@@ -333,9 +356,6 @@ def sync_github_reviews(
         )
         for pr in prs:
             pr_number = pr.get("number")
-            pr_text = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
-            default_prop = _find_proposition_name(pr_text)
-
             reviews = _get_all_pages(
                 http,
                 f"/repos/{repo}/pulls/{pr_number}/reviews",
@@ -343,51 +363,32 @@ def sync_github_reviews(
                 headers=headers,
             )
             for rev in reviews:
-                user = (rev.get("user") or {}).get("login")
-                state = (rev.get("state") or "").upper()
+                user_obj = rev.get("user") or {}
+                if not _is_human_github_user(user_obj):
+                    continue
+                user = str(user_obj["login"])
                 body = rev.get("body") or ""
                 submitted_at = rev.get("submitted_at") or ""
                 rev_id = rev.get("id")
-                if not user:
+                if not body:
                     continue
 
-                # レビュー本文にコマンドが書かれていればそれを優先して解釈
                 parsed = parse_review_commands(
                     text=body,
                     actor=user,
                     timestamp=submitted_at,
                     source=rev.get("html_url") or f"pr_review:{pr_number}:{rev_id}",
-                    default_proposition=default_prop,
+                    default_proposition=None,
                     event_id_prefix=f"gh-prr-{rev_id}",
                 )
                 collected.extend(parsed)
-
-                # コマンドが無くても PR が Vault 命題を指していれば GitHub 側の承認/差し戻しを使う
-                if not parsed and default_prop:
-                    action_map = {
-                        "APPROVED": (ReviewAction.APPROVE, "gh-pra"),
-                        "CHANGES_REQUESTED": (ReviewAction.DISPUTE, "gh-prc"),
-                    }
-                    if state in action_map and (state == "APPROVED" or body.strip()):
-                        action, prefix = action_map[state]
-                        digest = hashlib.sha256(
-                            f"{prefix}:{rev_id}:{user}:{default_prop}".encode()
-                        ).hexdigest()[:12]
-                        collected.append(
-                            ReviewEvent(
-                                event_id=f"{prefix}-{rev_id}-{digest}",
-                                timestamp=submitted_at,
-                                actor=user,
-                                proposition=default_prop,
-                                action=action,
-                                reason=body.strip(),
-                                source=rev.get("html_url")
-                                or f"pr_review:{pr_number}:{rev_id}",
-                            )
-                        )
     finally:
         if own_client:
             http.close()
+
+    if type_hashes:
+        for ev in collected:
+            ev.type_hash = type_hashes.get(ev.proposition, "")
 
     return append_review_events(reviews_path, collected)
 

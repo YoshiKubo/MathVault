@@ -170,6 +170,7 @@ def evaluate_reviews(
     events: list[ReviewEvent],
     external_profiles: dict[str, ExternalReviewerProfile],
     config: MathVaultConfig,
+    current_type_hashes: dict[str, str] | None = None,
 ) -> ReviewEvaluationResult:
     """レビュー台帳を時系列にリプレイし、第2軸ステータスと Reviewer スコアを算出する。"""
     min_score = config.scoring.min_reviewer_score
@@ -218,6 +219,10 @@ def evaluate_reviews(
             # 自分の命題への自己承認は禁止
             if actor == prop_author or vote_weight <= 0:
                 continue
+            # 承認時と現在の命題型ハッシュが異なる場合（型のすり替え）は古い承認を無効化
+            if ev.type_hash and current_type_hashes is not None:
+                if current_type_hashes.get(ev.proposition) != ev.type_hash:
+                    continue
             # 同じ人の重複投票は上書き（最新の重み1回分のみ有効）
             summary.approvers[actor] = vote_weight
             summary.approval_points = _effective_points(

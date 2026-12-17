@@ -7,6 +7,7 @@ from mathvault.models import (
     ReviewAction,
     ReviewEvent,
     ReviewStatus,
+    compute_type_hash,
 )
 from mathvault.reviews import ExternalReviewerProfile, evaluate_reviews, parse_review_commands
 
@@ -207,3 +208,51 @@ Here is an example:
     assert len(events) == 1
     assert events[0].proposition == "Vault.RealProp"
     assert events[0].action == ReviewAction.APPROVE
+
+
+def test_type_hash_mismatch_invalidates_stale_approval():
+    cfg = MathVaultConfig()
+    profiles = {
+        "r1": ExternalReviewerProfile("r1", external_boost=90.0),
+        "r2": ExternalReviewerProfile("r2", external_boost=90.0),
+        "r3": ExternalReviewerProfile("r3", external_boost=90.0),
+    }
+    old_hash = compute_type_hash("∀ n : Nat, n = n")
+    new_hash = compute_type_hash("True")
+    events = [
+        ReviewEvent(
+            f"e{i}",
+            f"2026-12-01T0{i}:00:00Z",
+            actor,
+            "Vault.P",
+            ReviewAction.APPROVE,
+            type_hash=old_hash,
+        )
+        for i, actor in enumerate(("r1", "r2", "r3"), start=1)
+    ]
+
+    # When type_hash matches, all 3 approvals count -> Approved
+    res_ok = evaluate_reviews(
+        ["Vault.P"],
+        {"Vault.P": MachineStatus.VERIFIED},
+        {"Vault.P": "author1"},
+        events,
+        profiles,
+        cfg,
+        current_type_hashes={"Vault.P": old_hash},
+    )
+    assert res_ok.proposition_reviews["Vault.P"].review_status == ReviewStatus.APPROVED
+    assert res_ok.proposition_reviews["Vault.P"].approval_points == 120.0
+
+    # When the statement is changed later, stale approvals drop to 0pt -> Unreviewed
+    res_tampered = evaluate_reviews(
+        ["Vault.P"],
+        {"Vault.P": MachineStatus.VERIFIED},
+        {"Vault.P": "author1"},
+        events,
+        profiles,
+        cfg,
+        current_type_hashes={"Vault.P": new_hash},
+    )
+    assert res_tampered.proposition_reviews["Vault.P"].approval_points == 0.0
+    assert res_tampered.proposition_reviews["Vault.P"].review_status == ReviewStatus.UNREVIEWED

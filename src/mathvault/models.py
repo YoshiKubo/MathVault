@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+
+def compute_type_hash(type_pretty: str) -> str:
+    """命題の型文字列（`type_pretty`）から改ざん検知用の短縮 SHA-256 ハッシュを算出する。"""
+    return hashlib.sha256(type_pretty.strip().encode("utf-8")).hexdigest()[:16]
 
 # =============================================================================
 # 設定クラス群（config/mathvault.yaml に対応）
@@ -332,6 +338,8 @@ class ReviewEvent:
     action: ReviewAction
     reason: str = ""
     source: str = ""
+    # /approve 時点の命題型ハッシュ（後から型が書き換わった場合に古い承認を失効させる）
+    type_hash: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -342,6 +350,7 @@ class ReviewEvent:
             "action": self.action.value,
             "reason": self.reason,
             "source": self.source,
+            "type_hash": self.type_hash,
         }
 
     @classmethod
@@ -354,6 +363,7 @@ class ReviewEvent:
             action=ReviewAction(str(data["action"])),
             reason=str(data.get("reason", "")),
             source=str(data.get("source", "")),
+            type_hash=str(data.get("type_hash", "")),
         )
 
 

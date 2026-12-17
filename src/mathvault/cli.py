@@ -66,6 +66,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sync = sub.add_parser("sync-github", help="GitHub のレビュー・コメントを台帳へ同期する")
     p_sync.add_argument("--repo", required=True, help="owner/repo 形式のリポジトリ名")
     p_sync.add_argument("--reviews", type=Path, default=Path("data/reviews.jsonl"))
+    p_sync.add_argument("--extracted", type=Path, default=Path("data/extracted_graph.json"))
 
     p_attr = sub.add_parser("sync-attributions", help="Git 履歴から作者・解決者を自動補完する")
     p_attr.add_argument("--extracted", type=Path, default=Path("data/extracted_graph.json"))
@@ -83,6 +84,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_cls = sub.add_parser("classify-pr", help="PR が Proof-Only か Spec Change かを判定する")
     p_cls.add_argument("--base", type=Path, default=Path("data/extracted_graph.json"))
     p_cls.add_argument("--head", type=Path, required=True)
+    p_cls.add_argument(
+        "--strict-immutability",
+        action="store_true",
+        help="既存命題の型変更・削除・sorry 回帰を含む PR を拒否する",
+    )
+    p_cls.add_argument("--labels", nargs="*", default=[])
+    p_cls.add_argument("--labels-from", type=Path, default=None)
 
     p_sup = sub.add_parser(
         "supervise", help="高 PageRank の不自然な引用偏り（Watchlist）を検査する"
@@ -181,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
             repo=args.repo,
             token=token,
             reviews_path=args.reviews,
+            extracted_path=args.extracted,
         )
         print(f"Synced {added} new review event(s) into {args.reviews}")
         return 0
@@ -240,6 +249,27 @@ def main(argv: list[str] | None = None) -> int:
             items = result[key]
             if items:
                 print(f"- {key}: {', '.join(items)}")
+
+        labels = list(args.labels)
+        if args.labels_from is not None and args.labels_from.exists():
+            labels.extend(
+                line.strip()
+                for line in args.labels_from.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            )
+        has_bypass = bool(set(labels) & set(config.security.bypass_labels))
+        if args.strict_immutability and not has_bypass:
+            blocked = result["type_changed"] or result["removed"] or result["newly_sorry"]
+            if blocked:
+                for key in ("type_changed", "removed", "newly_sorry"):
+                    if result[key]:
+                        print(
+                            f"[IMMUTABILITY ERROR] {key}: {', '.join(result[key])} "
+                            "(existing propositions cannot be rewritten, deleted, or regressed "
+                            "to sorry; add a new proposition or <Target>_disproof instead)",
+                            file=sys.stderr,
+                        )
+                return 1
         return 0
 
     if args.command == "supervise":
