@@ -120,12 +120,46 @@ def aggregate_vault(
         config=config,
     )
 
+    # 3.5. Supervisor 監視用の中立なグラフ構造指標（連結成分内の Approved 有無など）を算出
+    all_names = [p.name for p in extracted]
+    undirected: dict[str, set[str]] = {n: set() for n in all_names}
+    for src_name, dst_name in graph_res.edges:
+        undirected[src_name].add(dst_name)
+        undirected[dst_name].add(src_name)
+
+    comp_id: dict[str, int] = {}
+    comp_has_approved: dict[int, bool] = {}
+    for start in all_names:
+        if start in comp_id:
+            continue
+        cid = len(comp_has_approved)
+        has_app = False
+        stack = [start]
+        comp_id[start] = cid
+        while stack:
+            cur = stack.pop()
+            if review_res.proposition_reviews[cur].review_status == ReviewStatus.APPROVED:
+                has_app = True
+            for nxt in undirected[cur]:
+                if nxt not in comp_id:
+                    comp_id[nxt] = cid
+                    stack.append(nxt)
+        comp_has_approved[cid] = has_app
+
     # 4. 各命題の 2 軸ステータスと各種指標を 1 つの辞書にまとめる
     propositions: dict[str, PropositionState] = {}
     for prop in extracted:
         name = prop.name
         rev = review_res.proposition_reviews[name]
         disproved_deps = graph_res.disproved_dependencies[name]
+        deps_on_me = graph_res.dependents[name]
+        dep_count = len(deps_on_me)
+        leaf_count = sum(1 for d in deps_on_me if len(graph_res.dependents[d]) == 0)
+        leaf_ratio = round(leaf_count / dep_count, 4) if dep_count > 0 else 0.0
+        unique_authors = len(
+            {authors[d] for d in deps_on_me if authors.get(d) and authors[d] != "unknown"}
+        )
+
         propositions[name] = PropositionState(
             name=name,
             module=prop.module,
@@ -141,7 +175,7 @@ def aggregate_vault(
             dependencies=sorted(
                 d for d in prop.dependencies if d in graph_res.machine_statuses
             ),
-            dependents=graph_res.dependents[name],
+            dependents=deps_on_me,
             unresolved_hypotheses=graph_res.unresolved_hypotheses[name],
             has_disproved_dependency=len(disproved_deps) > 0,
             disproved_dependencies=disproved_deps,
@@ -150,6 +184,10 @@ def aggregate_vault(
             unauthorized_axioms=graph_res.unauthorized_axioms[name],
             direct_domino_count=graph_res.direct_domino_counts[name],
             total_downstream_count=graph_res.total_downstream_counts[name],
+            dependent_count=dep_count,
+            leaf_dependent_ratio=leaf_ratio,
+            unique_dependent_authors=unique_authors,
+            has_approved_in_component=comp_has_approved[comp_id[name]],
             approval_points=round(rev.approval_points, 2),
             approval_threshold=config.review.approval_threshold,
             approvers={k: round(v, 2) for k, v in rev.approvers.items()},

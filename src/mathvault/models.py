@@ -378,6 +378,11 @@ class PropositionState:
     unauthorized_axioms: list[str] = field(default_factory=list)
     direct_domino_count: int = 0
     total_downstream_count: int = 0
+    # Supervisor 監視用の中立なグラフ構造指標（スパム断定はここで行わない）
+    dependent_count: int = 0
+    leaf_dependent_ratio: float = 0.0
+    unique_dependent_authors: int = 0
+    has_approved_in_component: bool = False
     approval_points: float = 0.0
     approval_threshold: float = 100.0
     approvers: dict[str, float] = field(default_factory=dict)
@@ -419,6 +424,10 @@ class PropositionState:
             unauthorized_axioms=list(p.get("unauthorized_axioms", [])),
             direct_domino_count=int(p.get("direct_domino_count", 0)),
             total_downstream_count=int(p.get("total_downstream_count", 0)),
+            dependent_count=int(p.get("dependent_count", 0)),
+            leaf_dependent_ratio=float(p.get("leaf_dependent_ratio", 0.0)),
+            unique_dependent_authors=int(p.get("unique_dependent_authors", 0)),
+            has_approved_in_component=bool(p.get("has_approved_in_component", False)),
             approval_points=float(p.get("approval_points", 0.0)),
             approval_threshold=float(p.get("approval_threshold", 100.0)),
             approvers={k: float(v) for k, v in p.get("approvers", {}).items()},

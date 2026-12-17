@@ -19,6 +19,7 @@ from mathvault.github_sync import (
 )
 from mathvault.kernels import run_all_kernels
 from mathvault.models import VaultState, load_config
+from mathvault.supervisor import inspect_vault_state, render_supervisor_report
 
 _TEST_FIXTURES = Path("tests/fixtures")
 _TEST_PREVIEW = Path(".cache/test_preview")
@@ -80,6 +81,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_cls = sub.add_parser("classify-pr", help="PR が Proof-Only か Spec Change かを判定する")
     p_cls.add_argument("--base", type=Path, default=Path("data/extracted_graph.json"))
     p_cls.add_argument("--head", type=Path, required=True)
+
+    p_sup = sub.add_parser(
+        "supervise", help="高 PageRank の不自然な引用偏り（Watchlist）を検査する"
+    )
+    p_sup.add_argument("--state", type=Path, default=Path("data/state.json"))
+    p_sup.add_argument("--output", type=Path, default=None)
+    p_sup.add_argument("--min-dependents", type=int, default=2)
+    p_sup.add_argument("--test", action="store_true", help="テスト用 state.json を対象にする")
 
     return parser
 
@@ -214,6 +223,17 @@ def main(argv: list[str] | None = None) -> int:
             items = result[key]
             if items:
                 print(f"- {key}: {', '.join(items)}")
+        return 0
+
+    if args.command == "supervise":
+        state_path = (_TEST_PREVIEW / "state.json") if args.test else args.state
+        state = VaultState.from_dict(json.loads(state_path.read_text(encoding="utf-8")))
+        findings = inspect_vault_state(state, min_dependents=args.min_dependents)
+        report_md = render_supervisor_report(findings, state)
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(report_md, encoding="utf-8")
+        print(report_md, end="")
         return 0
 
     return 1
