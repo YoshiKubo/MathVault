@@ -84,6 +84,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cls = sub.add_parser("classify-pr", help="PR が Proof-Only か Spec Change かを判定する")
     p_cls.add_argument("--base", type=Path, default=Path("data/extracted_graph.json"))
     p_cls.add_argument("--head", type=Path, required=True)
+    p_cls.add_argument("--state", type=Path, default=Path("data/state.json"))
     p_cls.add_argument(
         "--strict-immutability",
         action="store_true",
@@ -243,9 +244,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "classify-pr":
-        result = classify_pr_diff(args.base, args.head)
+        result = classify_pr_diff(args.base, args.head, state_path=args.state)
         print(f"PR Classification: {result['summary']} [{result['pr_kind']}]")
-        for key in ("newly_proved", "added", "type_changed", "removed", "newly_sorry"):
+        for key in (
+            "newly_proved",
+            "added",
+            "type_changed",
+            "removed",
+            "newly_sorry",
+            "frozen_modified",
+        ):
             items = result[key]
             if items:
                 print(f"- {key}: {', '.join(items)}")
@@ -259,6 +267,15 @@ def main(argv: list[str] | None = None) -> int:
             )
         has_bypass = bool(set(labels) & set(config.security.bypass_labels))
         if args.strict_immutability and not has_bypass:
+            if result["frozen_modified"]:
+                print(
+                    "[VAULT LOCK ERROR] frozen_modified: "
+                    + ", ".join(result["frozen_modified"])
+                    + " (Verified + Approved propositions are permanently locked against "
+                    + "dependency, axiom, type, or deletion changes)",
+                    file=sys.stderr,
+                )
+                return 1
             blocked = result["type_changed"] or result["removed"] or result["newly_sorry"]
             if blocked:
                 for key in ("type_changed", "removed", "newly_sorry"):

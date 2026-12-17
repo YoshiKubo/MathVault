@@ -86,7 +86,7 @@ jobs:
         if: success()
         run: |
           set -o pipefail
-          uv run mathvault classify-pr --base data/extracted_graph.json --head /tmp/extracted_graph.json --strict-immutability --labels-from /tmp/pr_labels.txt | tee /tmp/pr_classification.txt
+          uv run mathvault classify-pr --base data/extracted_graph.json --head /tmp/extracted_graph.json --state data/state.json --strict-immutability --labels-from /tmp/pr_labels.txt | tee /tmp/pr_classification.txt
 
       - name: Write Job Step Summary (visible on Fork PRs too)
         if: always()

@@ -133,8 +133,9 @@ def check_vault_lean_safety(
 def classify_pr_diff(
     base_extracted_path: Path,
     head_extracted_path: Path,
+    state_path: Path | None = None,
 ) -> dict[str, Any]:
-    """PR 前後の `extracted_graph.json` を比較し、Proof-Only か Spec Change かを判定する。"""
+    """PR 前後のグラフを比較し、Proof-Only / Spec Change / Vault Lock 違反を判定する。"""
 
     def _load_map(path: Path) -> dict[str, dict[str, Any]]:
         if not path.exists():
@@ -142,20 +143,46 @@ def classify_pr_diff(
         data = json.loads(path.read_text(encoding="utf-8"))
         return {str(p["name"]): p for p in data.get("propositions", []) if p.get("name")}
 
+    def _load_frozen_names(path: Path | None) -> set[str]:
+        if path is None or not path.exists():
+            return set()
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        props = raw.get("propositions") or {}
+        if isinstance(props, dict):
+            return {
+                str(name)
+                for name, p in props.items()
+                if p.get("machine_status") == "Verified" and p.get("review_status") == "Approved"
+            }
+        return set()
+
     base_map = _load_map(base_extracted_path)
     head_map = _load_map(head_extracted_path)
+    frozen_names = _load_frozen_names(state_path)
 
     added = sorted(name for name in head_map if name not in base_map)
     removed = sorted(name for name in base_map if name not in head_map)
     type_changed: list[str] = []
     newly_proved: list[str] = []
     newly_sorry: list[str] = []
+    frozen_modified: set[str] = {name for name in removed if name in frozen_names}
 
     for name in sorted(set(base_map) & set(head_map)):
         b_prop = base_map[name]
         h_prop = head_map[name]
+        b_deps = sorted(str(d) for d in b_prop.get("dependencies", []))
+        h_deps = sorted(str(d) for d in h_prop.get("dependencies", []))
+        b_axioms = sorted(str(a) for a in b_prop.get("axioms", []))
+        h_axioms = sorted(str(a) for a in h_prop.get("axioms", []))
+
+        if name in frozen_names and (b_deps != h_deps or b_axioms != h_axioms):
+            # Verified + Approved 定理の依存先や公理の変更は PageRank ハイジャック防止のため凍結
+            frozen_modified.add(name)
+
         if b_prop.get("type_pretty") != h_prop.get("type_pretty"):
             type_changed.append(name)
+            if name in frozen_names:
+                frozen_modified.add(name)
             continue
         b_sorry = bool(b_prop.get("has_direct_sorry"))
         h_sorry = bool(h_prop.get("has_direct_sorry"))
@@ -163,8 +190,14 @@ def classify_pr_diff(
             newly_proved.append(name)
         elif not b_sorry and h_sorry:
             newly_sorry.append(name)
+            if name in frozen_names:
+                frozen_modified.add(name)
 
-    if added or removed or type_changed or newly_sorry:
+    frozen_list = sorted(frozen_modified)
+    if frozen_list:
+        pr_kind = "spec_change"
+        summary = "Vault Lock Violation (Verified + Approved proposition cannot be modified)"
+    elif added or removed or type_changed or newly_sorry:
         pr_kind = "spec_change"
         summary = "Spec Change (specification review required)"
     elif newly_proved:
@@ -182,6 +215,7 @@ def classify_pr_diff(
         "removed": removed,
         "type_changed": type_changed,
         "newly_sorry": newly_sorry,
+        "frozen_modified": frozen_list,
     }
 
 
@@ -525,19 +559,22 @@ def sync_git_attributions(
             if not entry.get("author") or entry.get("author") == "unknown":
                 entry["author"] = commits[0]
 
-            # 関与したユーザー一覧（solvers）を順次追記（重複なし）
+            # 一度 solver が確定した定理は、後から他人が整形コミットを出しても solvers を増やさない
             prev_solvers = [str(s) for s in (entry.get("solvers") or []) if s]
-            merged_solvers = list(prev_solvers)
-            for c in commits:
-                if c not in merged_solvers:
-                    merged_solvers.append(c)
+            if not entry.get("solver"):
+                merged_solvers = list(prev_solvers)
+                for c in commits:
+                    if c not in merged_solvers:
+                        merged_solvers.append(c)
 
-            # 直接 sorry が無くなった定理は、最新の変更者を完遂者（solver）として記録する
-            if not prop.has_direct_sorry:
-                if not entry.get("solver"):
+                if not prop.has_direct_sorry:
                     entry["solver"] = commits[-1]
-                if merged_solvers:
+                    if merged_solvers:
+                        entry["solvers"] = merged_solvers
+                elif merged_solvers:
                     entry["solvers"] = merged_solvers
+            elif not prev_solvers:
+                entry["solvers"] = [str(entry["solver"])]
 
             if entry != before:
                 existing_raw[prop.name] = entry

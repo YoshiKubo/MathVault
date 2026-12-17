@@ -508,3 +508,197 @@ def test_cli_classify_pr_strict_immutability_blocks_rewrite_delete_and_sorry_reg
         )
         == 0
     )
+
+
+def test_vault_lock_blocks_dependency_and_axiom_hijack_on_verified_approved(tmp_path: Path):
+    from mathvault.cli import main
+
+    state_file = tmp_path / "state.json"
+    state_file.write_text(
+        json.dumps(
+            {
+                "propositions": {
+                    "Vault.Core.Locked": {
+                        "machine_status": "Verified",
+                        "review_status": "Approved",
+                    },
+                    "Vault.Core.Open": {
+                        "machine_status": "Verified",
+                        "review_status": "Unreviewed",
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    base = tmp_path / "base.json"
+    base.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {
+                        "name": "Vault.Core.Locked",
+                        "type_pretty": "True",
+                        "dependencies": [],
+                        "axioms": ["propext"],
+                        "has_direct_sorry": False,
+                    },
+                    {
+                        "name": "Vault.Core.Open",
+                        "type_pretty": "True",
+                        "dependencies": [],
+                        "axioms": ["propext"],
+                        "has_direct_sorry": False,
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Attacker tries to inject a dependency into Verified+Approved theorem to hijack PageRank
+    head_hijack = tmp_path / "head_hijack.json"
+    head_hijack.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {
+                        "name": "Vault.Core.Locked",
+                        "type_pretty": "True",
+                        "dependencies": ["Vault.Attacker.Dummy"],
+                        "axioms": ["propext"],
+                        "has_direct_sorry": False,
+                    },
+                    {
+                        "name": "Vault.Core.Open",
+                        "type_pretty": "True",
+                        "dependencies": [],
+                        "axioms": ["propext"],
+                        "has_direct_sorry": False,
+                    },
+                    {
+                        "name": "Vault.Attacker.Dummy",
+                        "type_pretty": "True",
+                        "dependencies": [],
+                        "axioms": [],
+                        "has_direct_sorry": False,
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    res = classify_pr_diff(base, head_hijack, state_path=state_file)
+    assert res["frozen_modified"] == ["Vault.Core.Locked"]
+    assert (
+        main(
+            [
+                "classify-pr",
+                "--base",
+                str(base),
+                "--head",
+                str(head_hijack),
+                "--state",
+                str(state_file),
+                "--strict-immutability",
+            ]
+        )
+        == 1
+    )
+    assert (
+        main(
+            [
+                "classify-pr",
+                "--base",
+                str(base),
+                "--head",
+                str(head_hijack),
+                "--state",
+                str(state_file),
+                "--strict-immutability",
+                "--labels",
+                "maintainer-infra",
+            ]
+        )
+        == 0
+    )
+
+    # Refactoring an Unreviewed theorem's dependencies does not trigger Vault Lock
+    head_open = tmp_path / "head_open.json"
+    head_open.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {
+                        "name": "Vault.Core.Locked",
+                        "type_pretty": "True",
+                        "dependencies": [],
+                        "axioms": ["propext"],
+                        "has_direct_sorry": False,
+                    },
+                    {
+                        "name": "Vault.Core.Open",
+                        "type_pretty": "True",
+                        "dependencies": ["Vault.Core.Locked"],
+                        "axioms": ["propext"],
+                        "has_direct_sorry": False,
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_open = classify_pr_diff(base, head_open, state_path=state_file)
+    assert res_open["frozen_modified"] == []
+
+
+def test_sync_git_attributions_locks_solvers_after_solved(tmp_path: Path):
+    extracted = tmp_path / "extracted_graph.json"
+    extracted.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {
+                        "name": "Vault.Init.lemma_done",
+                        "module": "Vault.Init",
+                        "type_pretty": "True",
+                        "has_direct_sorry": False,
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    attributions = tmp_path / "attributions.yaml"
+    attributions.write_text(
+        yaml.safe_dump(
+            {
+                "propositions": {
+                    "Vault.Init.lemma_done": {
+                        "author": "alice_gh",
+                        "solver": "alice_gh",
+                        "solvers": ["alice_gh"],
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def fake_git(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout="sha111\talice_gh\nsha999\tmallory_gh\n", stderr=""
+        )
+
+    updated = sync_git_attributions(
+        extracted_path=extracted,
+        attributions_path=attributions,
+        repo=None,
+        cwd=tmp_path,
+        git_runner=fake_git,
+    )
+    assert updated == 0
+    saved = yaml.safe_load(attributions.read_text(encoding="utf-8"))
+    assert saved["propositions"]["Vault.Init.lemma_done"]["solvers"] == ["alice_gh"]
