@@ -46,6 +46,11 @@ jobs:
           lake build Vault mv-extract
           lake exe mv-extract Vault --output data/extracted_graph.json
 
+      - name: Sync author & solver attributions from Git/GitHub
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: uv run mathvault sync-attributions --repo "${{ github.repository }}"
+
       - name: Sync GitHub PR reviews & review commands
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -46,8 +46,12 @@ uv run python -m http.server 8000 --directory .cache/test_preview/docs
 ## Contributing a Theorem or Proof
 
 1. Add or prove theorems under `Vault/` (and import new modules in `Vault.lean`).
+   - Only `.lean` and `.md` files are accepted under `Vault/` (no binary/PDF uploads; link external papers such as arXiv URLs in `.md` or docstrings).
+   - For multi-file proofs, organize them in a folder such as `Vault/<Field>/<Topic>/` with an overview `README.md`.
+   - Write reusable intermediate lemmas as **public `theorem` or `lemma` declarations** (`private theorem` is discouraged so future proofs can build on your work and raise your `Solver` PageRank).
+   - If multiple contributors advance the proof of the same theorem, `Solver` credit splits PageRank (`finisher_share` to the contributor who closes `sorry`, remainder split across contributors).
 2. To submit a counterexample disproving an open `Hypothesis` `Vault.Path.To.Hyp`, name the theorem `Vault.Path.To.Hyp_disproof` with type `¬ ...`.
-3. Open a Pull Request. CI verifies that contributor PRs only modify `Vault/` or `Vault.lean`, then runs all 3 kernels and axiom audits.
+3. Open a Pull Request. CI verifies that contributor PRs only modify `Vault/` (`.lean`/`.md`) or `Vault.lean`, then runs the verification kernels (`lean4` + `nanoda`, plus `lean4lean` check) and axiom audits.
 
 ## Review Commands (PR Reviews & Issue Comments)
 

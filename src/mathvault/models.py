@@ -73,6 +73,8 @@ class ScoringConfig:
     rejected_dispute_initiator_penalty: float = 15.0
     rejected_dispute_confirmer_penalty: float = 5.0
     min_reviewer_score: float = 0.0
+    # 同じ定理内で複数人が sorry を埋めた場合、完遂者に優先配分する割合（0.5 = 50%）
+    finisher_share: float = 0.5
 
 
 @dataclass
@@ -81,6 +83,8 @@ class SecurityConfig:
 
     allowed_pr_prefixes: tuple[str, ...] = ("Vault/",)
     allowed_pr_files: tuple[str, ...] = ("Vault.lean",)
+    # Vault/ 配下でも PDF 等のバイナリ混入を防ぐため .lean と .md のみ許可する
+    allowed_pr_extensions: tuple[str, ...] = (".lean", ".md")
     bypass_labels: tuple[str, ...] = ("maintainer-infra",)
 
 
@@ -223,6 +227,9 @@ def load_config(path: Path | str | None = None) -> MathVaultConfig:
             min_reviewer_score=float(
                 score_raw.get("min_reviewer_score", ScoringConfig.min_reviewer_score)
             ),
+            finisher_share=float(
+                score_raw.get("finisher_share", ScoringConfig.finisher_share)
+            ),
         ),
         security=SecurityConfig(
             allowed_pr_prefixes=_str_tuple(
@@ -230,6 +237,10 @@ def load_config(path: Path | str | None = None) -> MathVaultConfig:
             ),
             allowed_pr_files=_str_tuple(
                 sec_raw.get("allowed_pr_files"), SecurityConfig.allowed_pr_files
+            ),
+            allowed_pr_extensions=_str_tuple(
+                sec_raw.get("allowed_pr_extensions"),
+                SecurityConfig.allowed_pr_extensions,
             ),
             bypass_labels=_str_tuple(
                 sec_raw.get("bypass_labels"), SecurityConfig.bypass_labels
@@ -352,6 +363,7 @@ class PropositionState:
     solver: str | None
     machine_status: MachineStatus
     review_status: ReviewStatus
+    solvers: list[str] = field(default_factory=list)
     dispute_state: DisputeState = DisputeState.NONE
     pagerank: float = 0.0
     dependencies: list[str] = field(default_factory=list)
@@ -387,6 +399,7 @@ class PropositionState:
             type_pretty=str(p.get("type_pretty", "")),
             author=str(p.get("author", "unknown")),
             solver=p.get("solver"),
+            solvers=list(p.get("solvers", [])),
             machine_status=MachineStatus(p["machine_status"]),
             review_status=ReviewStatus(p["review_status"]),
             dispute_state=DisputeState(p.get("dispute_state", "none")),

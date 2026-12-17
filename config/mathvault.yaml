@@ -40,11 +40,15 @@ scoring:
   rejected_dispute_initiator_penalty: 15.0
   rejected_dispute_confirmer_penalty: 5.0
   min_reviewer_score: 0.0
+  finisher_share: 0.5
 
 security:
   allowed_pr_prefixes:
     - "Vault/"
   allowed_pr_files:
     - "Vault.lean"
+  allowed_pr_extensions:
+    - ".lean"
+    - ".md"
   bypass_labels:
     - "maintainer-infra"

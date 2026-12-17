@@ -5,11 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
+import yaml
 
-from mathvault.models import ReviewAction, ReviewEvent, SecurityConfig
+from mathvault.models import ExtractedProposition, ReviewAction, ReviewEvent, SecurityConfig
 from mathvault.reviews import parse_review_commands
 
 _PR_PROP_RE = re.compile(r"Vault\.[A-Za-z0-9_.]+")
@@ -37,7 +40,9 @@ def check_pr_paths(
 
         if norm in allowed_files:
             continue
-        if any(norm.startswith(prefix) for prefix in security.allowed_pr_prefixes):
+        in_allowed_dir = any(norm.startswith(p) for p in security.allowed_pr_prefixes)
+        has_allowed_ext = any(norm.endswith(ext) for ext in security.allowed_pr_extensions)
+        if in_allowed_dir and has_allowed_ext:
             continue
         disallowed.append(norm)
 
@@ -188,3 +193,166 @@ def sync_github_reviews(
             http.close()
 
     return append_review_events(reviews_path, collected)
+
+
+GitRunner = Callable[[list[str], Path], subprocess.CompletedProcess[str]]
+
+
+def _default_git_runner(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        cmd,
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+
+
+def _resolve_commit_login(
+    sha: str,
+    fallback_name: str,
+    repo: str | None,
+    http: httpx.Client | None,
+    headers: dict[str, str],
+    cache: dict[str, str],
+) -> str:
+    """コミット SHA から GitHub login を取得する（失敗時は Git 作者名を返す）。"""
+    if sha in cache:
+        return cache[sha]
+    if repo and http is not None:
+        try:
+            resp = http.get(f"/repos/{repo}/commits/{sha}", headers=headers)
+            if resp.status_code == 200:
+                author_info = resp.json().get("author") or {}
+                login = author_info.get("login")
+                if login:
+                    cache[sha] = str(login)
+                    return cache[sha]
+        except httpx.HTTPError:
+            pass
+    cache[sha] = fallback_name
+    return fallback_name
+
+
+def sync_git_attributions(
+    extracted_path: Path,
+    attributions_path: Path,
+    repo: str | None = None,
+    token: str | None = None,
+    cwd: Path | None = None,
+    api_base: str = "https://api.github.com",
+    client: httpx.Client | None = None,
+    git_runner: GitRunner = _default_git_runner,
+) -> int:
+    """Git 履歴と GitHub API から各命題の author・solvers・完遂者（solver）を自動補完する。
+
+    既存の `attributions.yaml` の手動指定は尊重しつつ、未登録の命題や
+    後から `Verified`（sorry なし）になった定理の解決者を追記する。
+    """
+    if not extracted_path.exists():
+        return 0
+
+    work_dir = cwd or Path.cwd()
+    raw_extract = json.loads(extracted_path.read_text(encoding="utf-8"))
+    propositions = [
+        ExtractedProposition.from_dict(p) for p in raw_extract.get("propositions", [])
+    ]
+
+    existing_raw: dict[str, dict[str, object]] = {}
+    if attributions_path.exists():
+        loaded = yaml.safe_load(attributions_path.read_text(encoding="utf-8")) or {}
+        existing_raw = dict(loaded.get("propositions") or {})
+
+    headers: dict[str, str] = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    own_client = repo is not None and client is None
+    http = client or (
+        httpx.Client(base_url=api_base, headers=headers, timeout=15.0) if repo else None
+    )
+    sha_cache: dict[str, str] = {}
+    updated_count = 0
+
+    try:
+        for prop in propositions:
+            short_name = prop.name.split(".")[-1]
+            # モジュール名（Vault.Foo.Bar）をファイルパス（Vault/Foo/Bar.lean）へ変換
+            file_rel = prop.module.replace(".", "/") + ".lean" if prop.module else ""
+            if not file_rel:
+                continue
+
+            # theorem / lemma の両方を拾う正規表現で該当ファイルの変更コミットを古い順に取得
+            pattern = f"(theorem|lemma)[[:space:]]+{re.escape(short_name)}\\b"
+            cmd = [
+                "git",
+                "log",
+                "--reverse",
+                "--format=%H\t%an",
+                "-G",
+                pattern,
+                "--",
+                file_rel,
+            ]
+            proc = git_runner(cmd, work_dir)
+            lines = [ln for ln in proc.stdout.splitlines() if "\t" in ln]
+            if not lines:
+                # 定理行が見つからない場合はファイル自体の履歴へフォールバック
+                fb_cmd = ["git", "log", "--reverse", "--format=%H\t%an", "--", file_rel]
+                proc = git_runner(fb_cmd, work_dir)
+                lines = [ln for ln in proc.stdout.splitlines() if "\t" in ln]
+            if not lines:
+                continue
+
+            commits: list[str] = []
+            for line in lines:
+                sha, git_name = line.split("\t", 1)
+                login = _resolve_commit_login(
+                    sha.strip(), git_name.strip(), repo, http, headers, sha_cache
+                )
+                if login and login not in commits:
+                    commits.append(login)
+
+            if not commits:
+                continue
+
+            entry = dict(existing_raw.get(prop.name) or {})
+            before = dict(entry)
+
+            if not entry.get("author") or entry.get("author") == "unknown":
+                entry["author"] = commits[0]
+
+            # 関与したユーザー一覧（solvers）を順次追記（重複なし）
+            prev_solvers = [str(s) for s in (entry.get("solvers") or []) if s]
+            merged_solvers = list(prev_solvers)
+            for c in commits:
+                if c not in merged_solvers:
+                    merged_solvers.append(c)
+
+            # 直接 sorry が無くなった定理は、最新の変更者を完遂者（solver）として記録する
+            if not prop.has_direct_sorry:
+                if not entry.get("solver"):
+                    entry["solver"] = commits[-1]
+                if merged_solvers:
+                    entry["solvers"] = merged_solvers
+
+            if entry != before:
+                existing_raw[prop.name] = entry
+                updated_count += 1
+    finally:
+        if own_client and http is not None:
+            http.close()
+
+    if updated_count > 0:
+        attributions_path.parent.mkdir(parents=True, exist_ok=True)
+        attributions_path.write_text(
+            yaml.safe_dump({"propositions": existing_raw}, sort_keys=True, allow_unicode=True),
+            encoding="utf-8",
+        )
+
+    return updated_count

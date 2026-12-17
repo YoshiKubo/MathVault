@@ -64,3 +64,24 @@ def test_two_axis_ranking_separation():
     # Alice leads Reviewer Rank (55.0 vs 10.0)
     assert [u.username for u in reviewers] == ["alice", "bob"]
     assert users["alice"].reviewer_score == 55.0
+
+
+def test_multi_solver_finisher_share_split():
+    cfg = MathVaultConfig()  # default finisher_share = 0.5
+    props = {
+        "Vault.Shared": PropositionState(
+            name="Vault.Shared",
+            module="Vault.A",
+            type_pretty="S",
+            author="alice",
+            solver="bob",
+            solvers=["alice", "bob"],
+            machine_status=MachineStatus.VERIFIED,
+            review_status=ReviewStatus.APPROVED,
+            pagerank=1.0,
+        ),
+    }
+    users = compute_user_rankings(props, {}, cfg)
+    # finisher bob gets 0.5 + (0.5 / 2) = 0.75; intermediate alice gets 0.5 / 2 = 0.25
+    assert users["bob"].solver_score == 0.75
+    assert users["alice"].solver_score == 0.25

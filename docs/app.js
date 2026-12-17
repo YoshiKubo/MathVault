@@ -1,5 +1,7 @@
 // MathVault 静的ダッシュボード用スクリプト（ビルド不要の素直な Vanilla JS）
 (function () {
+  const REPO_URL = "https://github.com/YoshiKubo/MathVault";
+
   const STATUS_COLORS = {
     Verified: "#22c55e",
     Conditional: "#f59e0b",
@@ -8,6 +10,33 @@
   };
 
   let vaultState = null;
+
+  // GitHub の事前入力 URL を組み立て、静的ページから 1 クリックで編集 PR や審査 Issue を開けるようにする
+  function editFileUrl(prop) {
+    const filePath = prop.module ? `${prop.module.replace(/\./g, "/")}.lean` : "Vault/Init.lean";
+    return `${REPO_URL}/edit/main/${encodeURI(filePath)}`;
+  }
+
+  function reviewIssueUrl(propName, cmd) {
+    const params = new URLSearchParams({
+      template: "review-dispute.yml",
+      title: `[Review] ${cmd} ${propName}`,
+      action: cmd,
+      proposition: propName,
+    });
+    return `${REPO_URL}/issues/new?${params.toString()}`;
+  }
+
+  function renderActions(prop, includeSolve) {
+    const btns = [];
+    if (includeSolve) {
+      const label = prop.machine_status === "Hypothesis" ? "Solve (PR)" : "Edit";
+      btns.push(`<a class="action-btn solve" href="${editFileUrl(prop)}" target="_blank" rel="noopener">${label}</a>`);
+    }
+    btns.push(`<a class="action-btn approve" href="${reviewIssueUrl(prop.name, "/approve")}" target="_blank" rel="noopener">Approve</a>`);
+    btns.push(`<a class="action-btn dispute" href="${reviewIssueUrl(prop.name, "/dispute")}" target="_blank" rel="noopener">Dispute</a>`);
+    return `<div class="action-group">${btns.join("")}</div>`;
+  }
 
   // HTML エスケープ（XSS 防止のため、すべてのテキスト描画前に通す）
   function esc(str) {
@@ -67,7 +96,7 @@
       <table>
         <thead>
           <tr>
-            <th>#</th><th>Proposition</th><th>2-Axis Status</th><th>PageRank</th><th>Direct Domino</th><th>Downstream</th><th>Author</th>
+            <th>#</th><th>Proposition</th><th>2-Axis Status</th><th>PageRank</th><th>Direct Domino</th><th>Downstream</th><th>Author</th><th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -82,6 +111,7 @@
               <td><strong>${p.direct_domino_count}</strong></td>
               <td>${p.total_downstream_count}</td>
               <td><code>${esc(p.author)}</code></td>
+              <td>${renderActions(p, true)}</td>
             </tr>`
             )
             .join("")}
@@ -105,7 +135,7 @@
       <table>
         <thead>
           <tr>
-            <th>#</th><th>Proposition</th><th>2-Axis Status</th><th>PageRank</th><th>Approval Progress</th><th>Author</th>
+            <th>#</th><th>Proposition</th><th>2-Axis Status</th><th>PageRank</th><th>Approval Progress</th><th>Author</th><th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -127,6 +157,7 @@
                   <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
                 </td>
                 <td><code>${esc(p.author)}</code></td>
+                <td>${renderActions(p, false)}</td>
               </tr>`;
             })
             .join("")}
@@ -159,7 +190,7 @@
       <table>
         <thead>
           <tr>
-            <th>Proposition</th><th>2-Axis Status</th><th>PageRank</th><th>Dependencies</th><th>Author / Solver</th>
+            <th>Proposition</th><th>2-Axis Status</th><th>PageRank</th><th>Dependencies</th><th>Author / Solver</th><th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -188,6 +219,7 @@
                 <td>${p.pagerank.toFixed(4)}</td>
                 <td>${depsHtml}</td>
                 <td>${ownerHtml}</td>
+                <td>${renderActions(p, true)}</td>
               </tr>`;
             })
             .join("")}
@@ -293,6 +325,7 @@
           <pre style="white-space:pre-wrap;font-size:0.8rem;background:#0b1220;padding:8px;border-radius:6px">${esc(p.type_pretty)}</pre>
           <p><strong>Direct Domino:</strong> ${p.direct_domino_count} | <strong>Downstream:</strong> ${p.total_downstream_count}</p>
           <p><strong>Approval:</strong> ${p.approval_points.toFixed(0)} / ${p.approval_threshold.toFixed(0)} pt</p>
+          ${renderActions(p, true)}
           ${disprovedBadge}
           ${depWarnBadge}
         `;

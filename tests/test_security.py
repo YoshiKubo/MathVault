@@ -1,20 +1,32 @@
 """Tests for contributor PR path restriction and GitHub sync parsing."""
 
 import json
+import subprocess
 from pathlib import Path
 
 import httpx
+import yaml
 
-from mathvault.github_sync import check_pr_paths, load_review_events, sync_github_reviews
+from mathvault.github_sync import (
+    check_pr_paths,
+    load_review_events,
+    sync_git_attributions,
+    sync_github_reviews,
+)
 from mathvault.models import SecurityConfig
 
 
 def test_pr_path_policy():
     sec = SecurityConfig()
 
-    ok, bad = check_pr_paths(["Vault/Examples/New.lean", "Vault.lean"], sec)
+    ok, bad = check_pr_paths(["Vault/Examples/New.lean", "Vault/README.md", "Vault.lean"], sec)
     assert ok is True
     assert bad == []
+
+    # Reject binary/PDF files even under Vault/
+    ok_pdf, bad_pdf = check_pr_paths(["Vault/paper.pdf"], sec)
+    assert ok_pdf is False
+    assert bad_pdf == ["Vault/paper.pdf"]
 
     ok2, bad2 = check_pr_paths(["Vault/A.lean", ".github/workflows/pr-verify.yml"], sec)
     assert ok2 is False
@@ -98,3 +110,53 @@ def test_sync_github_reviews_with_mock_transport(tmp_path: Path):
     assert events[1].proposition == "Vault.Examples.new_lemma"
     first_line = reviews_file.read_text(encoding="utf-8").splitlines()[0]
     assert json.loads(first_line)["actor"] == "alice_math"
+
+
+def test_sync_git_attributions_with_mock_git_and_github(tmp_path: Path):
+    extracted = tmp_path / "extracted_graph.json"
+    extracted.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {
+                        "name": "Vault.Init.lemma_a",
+                        "module": "Vault.Init",
+                        "type_pretty": "True",
+                        "has_direct_sorry": False,
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    attributions = tmp_path / "attributions.yaml"
+
+    def fake_git(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout="sha111\talice-local\nsha222\tbob-local\n", stderr=""
+        )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/commits/sha111"):
+            return httpx.Response(200, json={"author": {"login": "alice_gh"}})
+        if request.url.path.endswith("/commits/sha222"):
+            return httpx.Response(200, json={"author": {"login": "bob_gh"}})
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), base_url="https://api.github.com")
+    updated = sync_git_attributions(
+        extracted_path=extracted,
+        attributions_path=attributions,
+        repo="org/repo",
+        token="t",
+        cwd=tmp_path,
+        client=client,
+        git_runner=fake_git,
+    )
+    assert updated == 1
+
+    saved = yaml.safe_load(attributions.read_text(encoding="utf-8"))
+    entry = saved["propositions"]["Vault.Init.lemma_a"]
+    assert entry["author"] == "alice_gh"
+    assert entry["solver"] == "bob_gh"
+    assert entry["solvers"] == ["alice_gh", "bob_gh"]

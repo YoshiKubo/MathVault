@@ -48,17 +48,19 @@ def load_external_profiles(path: Path | None) -> dict[str, ExternalReviewerProfi
     return profiles
 
 
-def load_attributions(path: Path | None) -> dict[str, dict[str, str]]:
-    """`data/attributions.yaml` から命題ごとの作者（author）と解決者（solver）を読み込む。"""
+def load_attributions(path: Path | None) -> dict[str, dict[str, Any]]:
+    """`data/attributions.yaml` から命題ごとの作者（author）と解決者（solver / solvers）を読む。"""
     if path is None or not path.exists():
         return {}
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    attributions: dict[str, dict[str, str]] = {}
+    attributions: dict[str, dict[str, Any]] = {}
     for prop_name, entry in (raw.get("propositions") or {}).items():
         entry = entry or {}
+        solvers_list = [str(s) for s in entry.get("solvers", []) if s]
         attributions[str(prop_name)] = {
             "author": str(entry.get("author", "unknown")),
             "solver": str(entry["solver"]) if entry.get("solver") else "",
+            "solvers": solvers_list,
         }
     return attributions
 
@@ -88,15 +90,20 @@ def aggregate_vault(
 
     authors: dict[str, str] = {}
     solvers: dict[str, str | None] = {}
+    solver_lists: dict[str, list[str]] = {}
     for prop in extracted:
         attr = attributions.get(prop.name, {})
-        author = attr.get("author") or "unknown"
+        author = str(attr.get("author") or "unknown")
         # 初期投稿時点で証明済み（Verified）なら作者をそのまま solver とみなす
-        solver = attr.get("solver") or (
+        solver = str(attr.get("solver") or "") or (
             author if graph_res.machine_statuses[prop.name] == MachineStatus.VERIFIED else None
         )
+        prop_solvers = list(attr.get("solvers") or [])
+        if solver and solver != "unknown" and solver not in prop_solvers:
+            prop_solvers.append(solver)
         authors[prop.name] = author
         solvers[prop.name] = solver
+        solver_lists[prop.name] = prop_solvers
 
     # 3. レビュー台帳を時系列リプレイし、第2軸ステータスと Reviewer スコアを算出
     review_res = evaluate_reviews(
@@ -120,6 +127,7 @@ def aggregate_vault(
             type_pretty=prop.type_pretty,
             author=authors[name],
             solver=solvers[name],
+            solvers=solver_lists[name],
             machine_status=graph_res.machine_statuses[name],
             review_status=rev.review_status,
             dispute_state=rev.dispute_state,

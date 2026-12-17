@@ -79,6 +79,12 @@ code {
   color: var(--accent);
 }
 
+.nav-link.primary {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .meta-badge {
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -291,4 +297,43 @@ tr:last-child td { border-bottom: none; }
   font-size: 0.78rem;
   color: var(--muted);
   word-break: break-word;
+}
+
+.action-group {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.action-btn {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.action-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.action-btn.solve {
+  border-color: var(--hypothesis);
+  color: var(--hypothesis);
+}
+
+.action-btn.approve {
+  border-color: var(--approved);
+  color: var(--approved);
+}
+
+.action-btn.dispute {
+  border-color: var(--disputed);
+  color: var(--disputed);
 }

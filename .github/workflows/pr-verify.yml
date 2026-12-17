@@ -80,6 +80,14 @@ jobs:
           ulimit -s unlimited || true
           uv run mathvault verify --output /tmp/extracted_graph.json | tee /tmp/verify_report.txt
 
+      - name: Write Job Step Summary (visible on Fork PRs too)
+        if: always()
+        run: |
+          echo "### MathVault Multi-Kernel Verification" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/verify_report.txt >> "$GITHUB_STEP_SUMMARY" || echo "No verification report generated." >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Comment verification summary on PR
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v7

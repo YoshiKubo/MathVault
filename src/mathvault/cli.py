@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from mathvault.boards import aggregate_vault, write_outputs
-from mathvault.github_sync import check_pr_paths, sync_github_reviews
+from mathvault.github_sync import check_pr_paths, sync_git_attributions, sync_github_reviews
 from mathvault.kernels import run_all_kernels
 from mathvault.models import VaultState, load_config
 
@@ -59,6 +59,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_sync = sub.add_parser("sync-github", help="GitHub のレビュー・コメントを台帳へ同期する")
     p_sync.add_argument("--repo", required=True, help="owner/repo 形式のリポジトリ名")
     p_sync.add_argument("--reviews", type=Path, default=Path("data/reviews.jsonl"))
+
+    p_attr = sub.add_parser("sync-attributions", help="Git 履歴から作者・解決者を自動補完する")
+    p_attr.add_argument("--extracted", type=Path, default=Path("data/extracted_graph.json"))
+    p_attr.add_argument("--attributions", type=Path, default=Path("data/attributions.yaml"))
+    p_attr.add_argument("--repo", default=None, help="GitHub ユーザー名解決用の owner/repo")
 
     p_check = sub.add_parser("check-pr-paths", help="PR の変更ファイルが許可パス内か検査する")
     p_check.add_argument("--files", nargs="*", default=[])
@@ -155,6 +160,17 @@ def main(argv: list[str] | None = None) -> int:
             reviews_path=args.reviews,
         )
         print(f"Synced {added} new review event(s) into {args.reviews}")
+        return 0
+
+    if args.command == "sync-attributions":
+        token = os.environ.get("GITHUB_TOKEN")
+        updated = sync_git_attributions(
+            extracted_path=args.extracted,
+            attributions_path=args.attributions,
+            repo=args.repo,
+            token=token,
+        )
+        print(f"Updated attributions for {updated} proposition(s) -> {args.attributions}")
         return 0
 
     if args.command == "check-pr-paths":

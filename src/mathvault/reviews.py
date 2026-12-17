@@ -325,13 +325,35 @@ def compute_user_rankings(
             ensure_user(prop.author)
         if prop.solver and prop.solver != "unknown":
             ensure_user(prop.solver)
+        for s in prop.solvers:
+            if s and s != "unknown":
+                ensure_user(s)
 
-        # Solver スコア：自分が Verified にした定理の PageRank の合計
+        # Solver スコア：Verified になった定理の PageRank を完遂者（finisher）＋途中前進者へ配分
         if prop.machine_status == MachineStatus.VERIFIED:
-            solver = prop.solver or prop.author
-            if solver and solver != "unknown":
-                user = ensure_user(solver)
-                user.solver_score += prop.pagerank
+            finisher = prop.solver or prop.author
+            if not finisher or finisher == "unknown":
+                finisher = None
+
+            # 関与した有効ユーザーを重複なしでまとめる
+            contributors: list[str] = []
+            for name in [*prop.solvers, finisher or ""]:
+                if name and name != "unknown" and name not in contributors:
+                    contributors.append(name)
+
+            if not contributors:
+                continue
+
+            finisher_share = config.scoring.finisher_share
+            shared_pool = prop.pagerank * (1.0 - finisher_share)
+            per_contributor = shared_pool / len(contributors)
+
+            for name in contributors:
+                user = ensure_user(name)
+                share = per_contributor
+                if name == finisher:
+                    share += prop.pagerank * finisher_share
+                user.solver_score += share
                 user.verified_count += 1
                 user.verified_propositions.append(prop.name)
 
