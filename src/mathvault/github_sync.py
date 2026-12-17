@@ -8,6 +8,7 @@ import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import httpx
 import yaml
@@ -16,6 +17,114 @@ from mathvault.models import ExtractedProposition, ReviewAction, ReviewEvent, Se
 from mathvault.reviews import parse_review_commands
 
 _PR_PROP_RE = re.compile(r"Vault\.[A-Za-z0-9_.]+")
+_BLOCK_COMMENT_RE = re.compile(r"/-.*?-/", re.DOTALL)
+_LINE_COMMENT_RE = re.compile(r"--.*$")
+
+# 検証環境・カーネル回避につながる危険構文の検出パターン（Vault/ 内では禁止）
+_DANGEROUS_LEAN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("import Lean", re.compile(r"^\s*import\s+Lean\b")),
+    ("unsafe", re.compile(r"\bunsafe\b")),
+    (
+        "FFI/runtime attribute",
+        re.compile(r"@\[[^\]]*\b(?:extern|implemented_by|init|builtin_init)\b"),
+    ),
+    (
+        "metaprogramming/syntax macro",
+        re.compile(r"^\s*(?:macro|macro_rules|elab|elab_rules|syntax|declare_syntax_cat)\b"),
+    ),
+)
+
+
+def _strip_lean_comments(text: str) -> str:
+    """行番号を維持したままブロックコメント（`/- ... -/`）と行コメント（`--`）を除去する。"""
+    no_block = _BLOCK_COMMENT_RE.sub(
+        lambda m: "".join("\n" if ch == "\n" else " " for ch in m.group(0)),
+        text,
+    )
+    return "\n".join(_LINE_COMMENT_RE.sub("", line) for line in no_block.splitlines())
+
+
+def check_vault_lean_safety(
+    changed_files: list[str],
+    cwd: Path | None = None,
+) -> tuple[bool, list[str]]:
+    """変更された `.lean` に危険構文（`import Lean` / `unsafe` / FFI 等）が無いか検査する。"""
+    base_dir = cwd or Path(".")
+    violations: list[str] = []
+
+    for raw_path in changed_files:
+        norm = raw_path.replace("\\", "/")
+        while norm.startswith("./"):
+            norm = norm[2:]
+        if not norm.endswith(".lean"):
+            continue
+
+        target = base_dir / norm
+        if not target.is_file():
+            continue
+
+        stripped = _strip_lean_comments(target.read_text(encoding="utf-8"))
+        for line_no, line in enumerate(stripped.splitlines(), start=1):
+            for label, pattern in _DANGEROUS_LEAN_PATTERNS:
+                if pattern.search(line):
+                    violations.append(f"{norm}:{line_no}: forbidden syntax ({label})")
+
+    return len(violations) == 0, violations
+
+
+def classify_pr_diff(
+    base_extracted_path: Path,
+    head_extracted_path: Path,
+) -> dict[str, Any]:
+    """PR 前後の `extracted_graph.json` を比較し、Proof-Only か Spec Change かを判定する。"""
+
+    def _load_map(path: Path) -> dict[str, dict[str, Any]]:
+        if not path.exists():
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return {str(p["name"]): p for p in data.get("propositions", []) if p.get("name")}
+
+    base_map = _load_map(base_extracted_path)
+    head_map = _load_map(head_extracted_path)
+
+    added = sorted(name for name in head_map if name not in base_map)
+    removed = sorted(name for name in base_map if name not in head_map)
+    type_changed: list[str] = []
+    newly_proved: list[str] = []
+    newly_sorry: list[str] = []
+
+    for name in sorted(set(base_map) & set(head_map)):
+        b_prop = base_map[name]
+        h_prop = head_map[name]
+        if b_prop.get("type_pretty") != h_prop.get("type_pretty"):
+            type_changed.append(name)
+            continue
+        b_sorry = bool(b_prop.get("has_direct_sorry"))
+        h_sorry = bool(h_prop.get("has_direct_sorry"))
+        if b_sorry and not h_sorry:
+            newly_proved.append(name)
+        elif not b_sorry and h_sorry:
+            newly_sorry.append(name)
+
+    if added or removed or type_changed or newly_sorry:
+        pr_kind = "spec_change"
+        summary = "Spec Change (specification review required)"
+    elif newly_proved:
+        pr_kind = "proof_only"
+        summary = "Proof-Only (no specification change — existing sorry closed)"
+    else:
+        pr_kind = "refactor_only"
+        summary = "Refactor-Only (no specification or sorry status change)"
+
+    return {
+        "pr_kind": pr_kind,
+        "summary": summary,
+        "newly_proved": newly_proved,
+        "added": added,
+        "removed": removed,
+        "type_changed": type_changed,
+        "newly_sorry": newly_sorry,
+    }
 
 
 def check_pr_paths(

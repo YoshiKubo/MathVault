@@ -11,6 +11,7 @@ permissions:
 jobs:
   verify:
     runs-on: ${{ vars.MATHVAULT_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,7 +24,7 @@ jobs:
       - name: Install Python dependencies
         run: uv sync --frozen || uv sync
 
-      - name: Check contributor PR path policy
+      - name: Check contributor PR path & Lean safety policy
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -80,10 +81,20 @@ jobs:
           ulimit -s unlimited || true
           uv run mathvault verify --output /tmp/extracted_graph.json | tee /tmp/verify_report.txt
 
+      - name: Classify PR (Proof-Only vs Spec Change)
+        if: success()
+        run: |
+          set -o pipefail
+          uv run mathvault classify-pr --base data/extracted_graph.json --head /tmp/extracted_graph.json | tee /tmp/pr_classification.txt
+
       - name: Write Job Step Summary (visible on Fork PRs too)
         if: always()
         run: |
           echo "### MathVault Multi-Kernel Verification" >> "$GITHUB_STEP_SUMMARY"
+          if [ -s /tmp/pr_classification.txt ]; then
+            cat /tmp/pr_classification.txt >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           cat /tmp/verify_report.txt >> "$GITHUB_STEP_SUMMARY" || echo "No verification report generated." >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
@@ -94,6 +105,9 @@ jobs:
         with:
           script: |
             const fs = require('fs');
+            const classification = fs.existsSync('/tmp/pr_classification.txt')
+              ? fs.readFileSync('/tmp/pr_classification.txt', 'utf8').trim() + '\n\n'
+              : '';
             const report = fs.existsSync('/tmp/verify_report.txt')
               ? fs.readFileSync('/tmp/verify_report.txt', 'utf8')
               : 'Verification step did not produce a report.';
@@ -102,5 +116,5 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
-              body: `### MathVault Multi-Kernel Verification: ${status}\n\n\`\`\`\n${report.slice(0, 4000)}\n\`\`\``
+              body: `### MathVault Multi-Kernel Verification: ${status}\n\n${classification}\`\`\`\n${report.slice(0, 4000)}\n\`\`\``
             });

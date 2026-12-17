@@ -10,7 +10,13 @@ import sys
 from pathlib import Path
 
 from mathvault.boards import aggregate_vault, write_outputs
-from mathvault.github_sync import check_pr_paths, sync_git_attributions, sync_github_reviews
+from mathvault.github_sync import (
+    check_pr_paths,
+    check_vault_lean_safety,
+    classify_pr_diff,
+    sync_git_attributions,
+    sync_github_reviews,
+)
 from mathvault.kernels import run_all_kernels
 from mathvault.models import VaultState, load_config
 
@@ -65,9 +71,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_attr.add_argument("--attributions", type=Path, default=Path("data/attributions.yaml"))
     p_attr.add_argument("--repo", default=None, help="GitHub ユーザー名解決用の owner/repo")
 
-    p_check = sub.add_parser("check-pr-paths", help="PR の変更ファイルが許可パス内か検査する")
+    p_check = sub.add_parser(
+        "check-pr-paths", help="PR の変更ファイルが許可パスと安全構文に沿うか検査する"
+    )
     p_check.add_argument("--files", nargs="*", default=[])
     p_check.add_argument("--labels", nargs="*", default=[])
+
+    p_cls = sub.add_parser("classify-pr", help="PR が Proof-Only か Spec Change かを判定する")
+    p_cls.add_argument("--base", type=Path, default=Path("data/extracted_graph.json"))
+    p_cls.add_argument("--head", type=Path, required=True)
 
     return parser
 
@@ -185,7 +197,23 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        print("All modified paths comply with contributor PR policy.")
+        # maintainer-infra ラベルが無い PR は Vault/ 内の危険構文も静的ブロックする
+        if not (set(args.labels or []) & set(config.security.bypass_labels)):
+            safe, violations = check_vault_lean_safety(args.files)
+            if not safe:
+                for msg in violations:
+                    print(f"[UNSAFE LEAN] {msg}", file=sys.stderr)
+                return 1
+        print("All modified paths and Lean files comply with contributor PR policy.")
+        return 0
+
+    if args.command == "classify-pr":
+        result = classify_pr_diff(args.base, args.head)
+        print(f"PR Classification: {result['summary']} [{result['pr_kind']}]")
+        for key in ("newly_proved", "added", "type_changed", "removed", "newly_sorry"):
+            items = result[key]
+            if items:
+                print(f"- {key}: {', '.join(items)}")
         return 0
 
     return 1

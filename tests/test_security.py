@@ -9,6 +9,8 @@ import yaml
 
 from mathvault.github_sync import (
     check_pr_paths,
+    check_vault_lean_safety,
+    classify_pr_diff,
     load_review_events,
     sync_git_attributions,
     sync_github_reviews,
@@ -160,3 +162,85 @@ def test_sync_git_attributions_with_mock_git_and_github(tmp_path: Path):
     assert entry["author"] == "alice_gh"
     assert entry["solver"] == "bob_gh"
     assert entry["solvers"] == ["alice_gh", "bob_gh"]
+
+
+def test_vault_lean_safety_blocks_dangerous_syntax_and_ignores_comments(tmp_path: Path):
+    safe_dir = tmp_path / "Vault"
+    safe_dir.mkdir(parents=True)
+
+    clean_file = safe_dir / "Clean.lean"
+    clean_file.write_text(
+        "/-- Comment mentioning unsafe and import Lean and @[extern] -/\n"
+        "-- another comment: macro foo\n"
+        "theorem ok : True := trivial\n",
+        encoding="utf-8",
+    )
+    ok, violations = check_vault_lean_safety(["Vault/Clean.lean"], cwd=tmp_path)
+    assert ok is True
+    assert violations == []
+
+    bad_file = safe_dir / "Bad.lean"
+    bad_file.write_text(
+        "import Lean\n"
+        "@[extern \"evil\"] constant cheat : Nat\n"
+        "unsafe def exploit : Nat := 0\n"
+        "macro \"hack\" : tactic => `(tactic| trivial)\n",
+        encoding="utf-8",
+    )
+    ok_bad, bad_violations = check_vault_lean_safety(["Vault/Bad.lean"], cwd=tmp_path)
+    assert ok_bad is False
+    assert len(bad_violations) == 4
+    assert "Vault/Bad.lean:1:" in bad_violations[0]
+    assert "import Lean" in bad_violations[0]
+    assert "Vault/Bad.lean:2:" in bad_violations[1]
+    assert "Vault/Bad.lean:3:" in bad_violations[2]
+    assert "Vault/Bad.lean:4:" in bad_violations[3]
+
+
+def test_classify_pr_diff_proof_only_and_spec_change(tmp_path: Path):
+    base = tmp_path / "base.json"
+    head_proof = tmp_path / "head_proof.json"
+    head_spec = tmp_path / "head_spec.json"
+
+    base.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {"name": "Vault.A", "type_pretty": "P", "has_direct_sorry": True},
+                    {"name": "Vault.B", "type_pretty": "Q", "has_direct_sorry": False},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    head_proof.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {"name": "Vault.A", "type_pretty": "P", "has_direct_sorry": False},
+                    {"name": "Vault.B", "type_pretty": "Q", "has_direct_sorry": False},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_proof = classify_pr_diff(base, head_proof)
+    assert res_proof["pr_kind"] == "proof_only"
+    assert res_proof["newly_proved"] == ["Vault.A"]
+
+    head_spec.write_text(
+        json.dumps(
+            {
+                "propositions": [
+                    {"name": "Vault.A", "type_pretty": "True", "has_direct_sorry": False},
+                    {"name": "Vault.B", "type_pretty": "Q", "has_direct_sorry": False},
+                    {"name": "Vault.C", "type_pretty": "R", "has_direct_sorry": True},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_spec = classify_pr_diff(base, head_spec)
+    assert res_spec["pr_kind"] == "spec_change"
+    assert res_spec["type_changed"] == ["Vault.A"]
+    assert res_spec["added"] == ["Vault.C"]
