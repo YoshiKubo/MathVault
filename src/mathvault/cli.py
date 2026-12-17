@@ -76,7 +76,9 @@ def build_parser() -> argparse.ArgumentParser:
         "check-pr-paths", help="PR の変更ファイルが許可パスと安全構文に沿うか検査する"
     )
     p_check.add_argument("--files", nargs="*", default=[])
+    p_check.add_argument("--files-from", type=Path, default=None)
     p_check.add_argument("--labels", nargs="*", default=[])
+    p_check.add_argument("--labels-from", type=Path, default=None)
 
     p_cls = sub.add_parser("classify-pr", help="PR が Proof-Only か Spec Change かを判定する")
     p_cls.add_argument("--base", type=Path, default=Path("data/extracted_graph.json"))
@@ -195,10 +197,25 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "check-pr-paths":
+        files = list(args.files)
+        if args.files_from is not None and args.files_from.exists():
+            files.extend(
+                line.strip()
+                for line in args.files_from.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            )
+        labels = list(args.labels)
+        if args.labels_from is not None and args.labels_from.exists():
+            labels.extend(
+                line.strip()
+                for line in args.labels_from.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            )
+
         ok, disallowed = check_pr_paths(
-            changed_files=args.files,
+            changed_files=files,
             security=config.security,
-            pr_labels=args.labels,
+            pr_labels=labels,
         )
         if not ok:
             print(
@@ -207,8 +224,8 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         # maintainer-infra ラベルが無い PR は Vault/ 内の危険構文も静的ブロックする
-        if not (set(args.labels or []) & set(config.security.bypass_labels)):
-            safe, violations = check_vault_lean_safety(args.files)
+        if not (set(labels) & set(config.security.bypass_labels)):
+            safe, violations = check_vault_lean_safety(files)
             if not safe:
                 for msg in violations:
                     print(f"[UNSAFE LEAN] {msg}", file=sys.stderr)

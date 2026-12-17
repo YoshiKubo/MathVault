@@ -92,7 +92,15 @@ def parse_review_commands(
 ) -> list[ReviewEvent]:
     """PR レビューや Issue コメント本文から `/approve` 等を抽出して正規化する。"""
     events: list[ReviewEvent] = []
+    in_code_block = False
     for idx, line in enumerate(text.splitlines()):
+        # Markdown のコードブロック（```）内のコマンド例は誤爆防止のため無視する
+        if line.lstrip().startswith("```"):
+            in_code_block = not in_code_block
+            continue
+        if in_code_block:
+            continue
+
         match = _COMMAND_RE.match(line)
         if not match:
             continue
@@ -133,6 +141,26 @@ def parse_review_commands(
             )
         )
     return events
+
+
+def _effective_points(
+    votes: dict[str, float],
+    ledgers: dict[str, UserReviewerLedger],
+    unverified_pool_cap: float,
+) -> float:
+    """実績あるレビュアーの合計と、未実績アカウント群（上限キャップ付き）の合計を返す。"""
+    established = 0.0
+    unverified = 0.0
+    for voter, weight in votes.items():
+        ledger = ledgers.get(voter)
+        is_established = ledger is not None and (
+            ledger.external_boost > 0.0 or ledger.community_delta > 0.0
+        )
+        if is_established:
+            established += weight
+        else:
+            unverified += weight
+    return established + min(unverified, unverified_pool_cap)
 
 
 def evaluate_reviews(
@@ -192,7 +220,9 @@ def evaluate_reviews(
                 continue
             # 同じ人の重複投票は上書き（最新の重み1回分のみ有効）
             summary.approvers[actor] = vote_weight
-            summary.approval_points = sum(summary.approvers.values())
+            summary.approval_points = _effective_points(
+                summary.approvers, ledgers, config.review.unverified_pool_cap
+            )
 
             can_approve = summary.dispute_state in (DisputeState.NONE, DisputeState.REJECTED)
             if can_approve and summary.approval_points >= config.review.approval_threshold:
@@ -224,7 +254,9 @@ def evaluate_reviews(
                 continue
 
             summary.confirmers[actor] = vote_weight
-            summary.dispute_confirm_points = sum(summary.confirmers.values())
+            summary.dispute_confirm_points = _effective_points(
+                summary.confirmers, ledgers, config.review.unverified_pool_cap
+            )
             if summary.dispute_confirm_points >= config.review.dispute_confirm_threshold:
                 summary.dispute_state = DisputeState.CONFIRMED
                 summary.review_status = ReviewStatus.DISPUTED
@@ -248,7 +280,9 @@ def evaluate_reviews(
                 continue
 
             summary.rejecters[actor] = vote_weight
-            summary.dispute_reject_points = sum(summary.rejecters.values())
+            summary.dispute_reject_points = _effective_points(
+                summary.rejecters, ledgers, config.review.unverified_pool_cap
+            )
             if summary.dispute_reject_points >= config.review.dispute_reject_threshold:
                 summary.dispute_state = DisputeState.REJECTED
                 if summary.approval_points >= config.review.approval_threshold:

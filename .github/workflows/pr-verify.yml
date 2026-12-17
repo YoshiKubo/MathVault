@@ -28,10 +28,11 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, '\n') }}
         run: |
-          CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
-          uv run mathvault check-pr-paths --files $CHANGED --labels $PR_LABELS
+          git diff --name-only "$BASE_SHA" "$HEAD_SHA" > /tmp/changed_files.txt
+          printf '%s\n' "$PR_LABELS" > /tmp/pr_labels.txt
+          uv run mathvault check-pr-paths --files-from /tmp/changed_files.txt --labels-from /tmp/pr_labels.txt
 
       - name: Install elan & Lean 4 toolchain
         run: |

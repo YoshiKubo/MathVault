@@ -59,6 +59,8 @@ class ReviewConfig:
     min_reviewer_score_to_dispute: float = 20.0
     # 新規ユーザーにも初期スコアを与え、立ち上げ初期のデッドロックを防ぐ
     base_reviewer_score: float = 10.0
+    # 実績ゼロ（external_boost=0 かつ community_delta<=0）アカウント群の合計寄与上限（Sybil 対策）
+    unverified_pool_cap: float = 20.0
 
 
 @dataclass
@@ -182,6 +184,9 @@ def load_config(path: Path | str | None = None) -> MathVaultConfig:
             ),
             base_reviewer_score=float(
                 rev_raw.get("base_reviewer_score", ReviewConfig.base_reviewer_score)
+            ),
+            unverified_pool_cap=float(
+                rev_raw.get("unverified_pool_cap", ReviewConfig.unverified_pool_cap)
             ),
         ),
         scoring=ScoringConfig(

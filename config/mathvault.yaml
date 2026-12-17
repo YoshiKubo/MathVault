@@ -30,6 +30,7 @@ review:
   per_reviewer_cap: 40.0
   min_reviewer_score_to_dispute: 20.0
   base_reviewer_score: 10.0
+  unverified_pool_cap: 20.0
 
 scoring:
   approved_hypothesis_bonus: 5.0

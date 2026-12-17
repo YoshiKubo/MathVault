@@ -161,3 +161,49 @@ def test_dispute_rejection_restores_approved_and_penalizes_initiator():
     assert summary.review_status == ReviewStatus.APPROVED
     # d1 had 50, penalized by 15 -> 35
     assert res.user_ledgers["d1"].current_score(0.0) == 35.0
+
+
+def test_sybil_unverified_accounts_cannot_force_approval():
+    cfg = MathVaultConfig()
+    # 15 newly-created zero-credential accounts all vote /approve on a trash theorem
+    events = [
+        ReviewEvent(
+            f"sybil-{i}",
+            f"2026-12-01T{i:02d}:00:00Z",
+            f"sybil_acc_{i}",
+            "Vault.Trash",
+            ReviewAction.APPROVE,
+        )
+        for i in range(15)
+    ]
+    res = evaluate_reviews(
+        ["Vault.Trash"],
+        {"Vault.Trash": MachineStatus.VERIFIED},
+        {"Vault.Trash": "mastermind"},
+        events,
+        {},
+        cfg,
+    )
+    summary = res.proposition_reviews["Vault.Trash"]
+    assert summary.approval_points == 20.0
+    assert summary.review_status == ReviewStatus.UNREVIEWED
+
+
+def test_parse_review_commands_ignores_fenced_code_blocks():
+    text = """
+Here is an example:
+```markdown
+/approve Vault.FakeExample
+/dispute Vault.FakeExample just showing syntax
+```
+/approve Vault.RealProp
+"""
+    events = parse_review_commands(
+        text=text,
+        actor="alice",
+        timestamp="2026-12-01T00:00:00Z",
+        source="pr:2",
+    )
+    assert len(events) == 1
+    assert events[0].proposition == "Vault.RealProp"
+    assert events[0].action == ReviewAction.APPROVE

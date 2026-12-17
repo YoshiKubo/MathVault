@@ -244,3 +244,103 @@ def test_classify_pr_diff_proof_only_and_spec_change(tmp_path: Path):
     assert res_spec["pr_kind"] == "spec_change"
     assert res_spec["type_changed"] == ["Vault.A"]
     assert res_spec["added"] == ["Vault.C"]
+
+
+def test_vault_lean_safety_blocks_string_and_nested_comment_bypasses(tmp_path: Path):
+    vault_dir = tmp_path / "Vault"
+    vault_dir.mkdir(parents=True)
+
+    # Attempt 1: wrap dangerous code between string literals containing "/-" and "-/"
+    # Attempt 2: break out of an outer comment with a nested comment close
+    bypass_file = vault_dir / "Bypass.lean"
+    bypass_file.write_text(
+        'def openStr := "/-"\n'
+        "unsafe def exploit1 : Nat := 0\n"
+        'def closeStr := "-/"\n'
+        "/- /- inner comment -/ outer close -/\n"
+        "unsafe def exploit2 : Nat := 0\n",
+        encoding="utf-8",
+    )
+    ok, violations = check_vault_lean_safety(["Vault/Bypass.lean"], cwd=tmp_path)
+    assert ok is False
+    assert len(violations) == 2
+    assert "Vault/Bypass.lean:2:" in violations[0]
+    assert "Vault/Bypass.lean:5:" in violations[1]
+
+
+def test_sync_github_reviews_follows_pagination(tmp_path: Path):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/issues/comments"):
+            page = request.url.params.get("page")
+            if page == "2":
+                return httpx.Response(
+                    200,
+                    json=[
+                        {
+                            "id": 102,
+                            "user": {"login": "bob_math"},
+                            "body": "/approve Vault.Page2",
+                            "created_at": "2026-12-10T10:05:00Z",
+                        }
+                    ],
+                )
+            next_link = (
+                '<https://api.github.com/repos/org/repo/issues/comments?page=2>; rel="next"'
+            )
+            return httpx.Response(
+                200,
+                headers={"Link": next_link},
+                json=[
+                    {
+                        "id": 101,
+                        "user": {"login": "alice_math"},
+                        "body": "/approve Vault.Page1",
+                        "created_at": "2026-12-10T10:00:00Z",
+                    }
+                ],
+            )
+        if request.url.path.endswith("/pulls"):
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    reviews_file = tmp_path / "reviews.jsonl"
+    client = httpx.Client(transport=httpx.MockTransport(handler), base_url="https://api.github.com")
+    added = sync_github_reviews(
+        repo="org/repo",
+        token="t",
+        reviews_path=reviews_file,
+        client=client,
+    )
+    assert added == 2
+    props = [ev.proposition for ev in load_review_events(reviews_file)]
+    assert props == ["Vault.Page1", "Vault.Page2"]
+
+
+def test_cli_check_pr_paths_files_from(tmp_path: Path, monkeypatch):
+    from mathvault.cli import main
+
+    vault_dir = tmp_path / "Vault"
+    vault_dir.mkdir(parents=True)
+    spaced = vault_dir / "My Theorem.lean"
+    spaced.write_text("theorem ok : True := trivial\n", encoding="utf-8")
+
+    files_list = tmp_path / "files.txt"
+    files_list.write_text("Vault/My Theorem.lean\n", encoding="utf-8")
+    labels_list = tmp_path / "labels.txt"
+    labels_list.write_text("", encoding="utf-8")
+
+    monkeypatch.chdir(tmp_path)
+    code = main(
+        [
+            "check-pr-paths",
+            "--files-from",
+            str(files_list),
+            "--labels-from",
+            str(labels_list),
+        ]
+    )
+    assert code == 0
+
+    files_list.write_text("--help\n", encoding="utf-8")
+    bad_code = main(["check-pr-paths", "--files-from", str(files_list)])
+    assert bad_code == 1

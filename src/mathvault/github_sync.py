@@ -17,8 +17,7 @@ from mathvault.models import ExtractedProposition, ReviewAction, ReviewEvent, Se
 from mathvault.reviews import parse_review_commands
 
 _PR_PROP_RE = re.compile(r"Vault\.[A-Za-z0-9_.]+")
-_BLOCK_COMMENT_RE = re.compile(r"/-.*?-/", re.DOTALL)
-_LINE_COMMENT_RE = re.compile(r"--.*$")
+_NEXT_LINK_RE = re.compile(r'<([^>]+)>;\s*rel="next"')
 
 # 検証環境・カーネル回避につながる危険構文の検出パターン（Vault/ 内では禁止）
 _DANGEROUS_LEAN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -36,12 +35,73 @@ _DANGEROUS_LEAN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 
 def _strip_lean_comments(text: str) -> str:
-    """行番号を維持したままブロックコメント（`/- ... -/`）と行コメント（`--`）を除去する。"""
-    no_block = _BLOCK_COMMENT_RE.sub(
-        lambda m: "".join("\n" if ch == "\n" else " " for ch in m.group(0)),
-        text,
-    )
-    return "\n".join(_LINE_COMMENT_RE.sub("", line) for line in no_block.splitlines())
+    """文字列リテラル（\"...\"）とネストした `/- ... -/` を区別しつつコメントのみ除去する。
+
+    正規表現だけだと `\"/-\" ... \"-/\"` のような文字列リテラルで検査回避できるため、
+    1文字ずつ状態追跡し、行番号を保ったままコメント部分だけを空白化する。
+    """
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    block_depth = 0
+    in_line_comment = False
+    in_string = False
+
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+                out.append("\n")
+            i += 1
+            continue
+
+        if block_depth > 0:
+            if ch == "/" and nxt == "-":
+                block_depth += 1
+                out.extend((" ", " "))
+                i += 2
+            elif ch == "-" and nxt == "/":
+                block_depth -= 1
+                out.extend((" ", " "))
+                i += 2
+            else:
+                out.append("\n" if ch == "\n" else " ")
+                i += 1
+            continue
+
+        if in_string:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(nxt)
+                i += 2
+            elif ch == '"':
+                in_string = False
+                i += 1
+            else:
+                if ch == "\n":
+                    in_string = False
+                i += 1
+            continue
+
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+        elif ch == "/" and nxt == "-":
+            block_depth = 1
+            out.extend((" ", " "))
+            i += 2
+        elif ch == "-" and nxt == "-":
+            in_line_comment = True
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+
+    return "".join(out)
 
 
 def check_vault_lean_safety(
@@ -191,6 +251,34 @@ def _find_proposition_name(text: str) -> str | None:
     return match.group(0) if match else None
 
 
+def _get_all_pages(
+    http: httpx.Client,
+    url: str,
+    params: dict[str, Any],
+    headers: dict[str, str],
+    max_pages: int = 20,
+) -> list[dict[str, Any]]:
+    """GitHub API の `Link: <...>; rel="next"` を辿って全ページの要素を収集する。"""
+    items: list[dict[str, Any]] = []
+    next_url: str | None = url
+    next_params: dict[str, Any] | None = params
+
+    for _ in range(max_pages):
+        if next_url is None:
+            break
+        resp = http.get(next_url, params=next_params, headers=headers)
+        resp.raise_for_status()
+        items.extend(resp.json())
+
+        link = resp.headers.get("Link") or resp.headers.get("link") or ""
+        match = _NEXT_LINK_RE.search(link)
+        next_url = match.group(1) if match else None
+        # 次ページ URL にはすでにクエリが含まれているため params は初回のみ渡す
+        next_params = None
+
+    return items
+
+
 def sync_github_reviews(
     repo: str,
     token: str | None,
@@ -211,14 +299,14 @@ def sync_github_reviews(
     collected: list[ReviewEvent] = []
 
     try:
-        # 1. Issue / PR コメント内のスラッシュコマンド（/approve, /dispute 等）を収集
-        comments_resp = http.get(
+        # 1. Issue / PR コメント内のスラッシュコマンド（/approve, /dispute 等）を全ページ収集
+        comments = _get_all_pages(
+            http,
             f"/repos/{repo}/issues/comments",
             params={"per_page": 100, "sort": "created", "direction": "asc"},
             headers=headers,
         )
-        comments_resp.raise_for_status()
-        for comment in comments_resp.json():
+        for comment in comments:
             user = (comment.get("user") or {}).get("login")
             body = comment.get("body") or ""
             created_at = comment.get("created_at") or ""
@@ -236,25 +324,25 @@ def sync_github_reviews(
                 )
             )
 
-        # 2. Pull Request 本体のレビュー（Approve / Request changes）を収集
-        prs_resp = http.get(
+        # 2. Pull Request 本体のレビュー（Approve / Request changes）を全ページ収集
+        prs = _get_all_pages(
+            http,
             f"/repos/{repo}/pulls",
-            params={"state": "all", "per_page": 50},
+            params={"state": "all", "per_page": 100},
             headers=headers,
         )
-        prs_resp.raise_for_status()
-        for pr in prs_resp.json():
+        for pr in prs:
             pr_number = pr.get("number")
             pr_text = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
             default_prop = _find_proposition_name(pr_text)
 
-            reviews_resp = http.get(
+            reviews = _get_all_pages(
+                http,
                 f"/repos/{repo}/pulls/{pr_number}/reviews",
                 params={"per_page": 100},
                 headers=headers,
             )
-            reviews_resp.raise_for_status()
-            for rev in reviews_resp.json():
+            for rev in reviews:
                 user = (rev.get("user") or {}).get("login")
                 state = (rev.get("state") or "").upper()
                 body = rev.get("body") or ""
