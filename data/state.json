@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-17T16:50:36+00:00",
+  "generated_at": "2026-12-17T16:54:28+00:00",
   "lean_version": "4.36.0",
   "summary": {
     "total_propositions": 25,
     "machine_counts": {
       "Hypothesis": 7,
-      "Conditional": 6,
-      "Verified": 12,
+      "Conditional": 7,
+      "Verified": 11,
       "Disproved": 0
     },
     "review_counts": {
@@ -31,7 +31,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.028134,
+      "pagerank": 0.027207,
       "dependencies": [],
       "dependents": [],
       "unresolved_hypotheses": [],
@@ -56,17 +56,22 @@
       "type_pretty": "∀ (n : Nat), GE.ge n 1 → Vault.NumberTheory.Collatz.ReachesOne n",
       "author": "YoshiKubo",
       "solver": "YoshiKubo",
-      "machine_status": "Verified",
+      "machine_status": "Conditional",
       "review_status": "Unreviewed",
       "solvers": [
         "YoshiKubo"
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.028134,
-      "dependencies": [],
+      "pagerank": 0.027207,
+      "dependencies": [
+        "Vault.NumberTheory.Collatz.collatz_odd",
+        "Vault.NumberTheory.Collatz.reachesOne_two_mul"
+      ],
       "dependents": [],
-      "unresolved_hypotheses": [],
+      "unresolved_hypotheses": [
+        "Vault.NumberTheory.Collatz.collatz_odd"
+      ],
       "has_disproved_dependency": false,
       "disproved_dependencies": [],
       "disproof_of": null,
@@ -93,17 +98,19 @@
       "solvers": [],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.028134,
+      "pagerank": 0.03877,
       "dependencies": [],
-      "dependents": [],
+      "dependents": [
+        "Vault.NumberTheory.Collatz.collatz_conjecture"
+      ],
       "unresolved_hypotheses": [],
       "has_disproved_dependency": false,
       "disproved_dependencies": [],
       "disproof_of": null,
       "disproved_by": null,
       "unauthorized_axioms": [],
-      "direct_domino_count": 0,
-      "total_downstream_count": 0,
+      "direct_domino_count": 1,
+      "total_downstream_count": 1,
       "approval_points": 0.0,
       "approval_threshold": 100.0,
       "approvers": {},
@@ -125,7 +132,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.028134,
+      "pagerank": 0.027207,
       "dependencies": [
         "Vault.NumberTheory.Collatz.reachesOne_four_mul_add_one",
         "Vault.NumberTheory.Collatz.reachesOne_pow_two"
@@ -160,7 +167,7 @@
       "solvers": [],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.040091,
+      "pagerank": 0.03877,
       "dependencies": [],
       "dependents": [
         "Vault.NumberTheory.Collatz.reachesOne_five"
@@ -194,7 +201,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.066531,
+      "pagerank": 0.074167,
       "dependencies": [],
       "dependents": [
         "Vault.NumberTheory.Collatz.reachesOne_two_mul"
@@ -228,7 +235,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.045173,
+      "pagerank": 0.043684,
       "dependencies": [],
       "dependents": [
         "Vault.NumberTheory.Collatz.reachesOne_pow_two"
@@ -262,7 +269,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.040091,
+      "pagerank": 0.03877,
       "dependencies": [
         "Vault.NumberTheory.Collatz.reachesOne_one",
         "Vault.NumberTheory.Collatz.reachesOne_two_mul"
@@ -299,11 +306,12 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.045173,
+      "pagerank": 0.055247,
       "dependencies": [
         "Vault.NumberTheory.Collatz.reachesOne_of_step"
       ],
       "dependents": [
+        "Vault.NumberTheory.Collatz.collatz_conjecture",
         "Vault.NumberTheory.Collatz.reachesOne_pow_two"
       ],
       "unresolved_hypotheses": [],
@@ -335,7 +343,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.028134,
+      "pagerank": 0.027207,
       "dependencies": [
         "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture"
       ],
@@ -373,7 +381,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.052048,
+      "pagerank": 0.050333,
       "dependencies": [
         "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1",
         "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq1",
@@ -415,7 +423,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.046359,
+      "pagerank": 0.044831,
       "dependencies": [],
       "dependents": [
         "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1"
@@ -447,7 +455,7 @@
       "solvers": [],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.046359,
+      "pagerank": 0.044831,
       "dependencies": [],
       "dependents": [
         "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1"
@@ -481,7 +489,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.042881,
+      "pagerank": 0.041468,
       "dependencies": [
         "Vault.NumberTheory.ErdosStraus.erdos_straus_even",
         "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_eq3"
@@ -518,7 +526,7 @@
       "solvers": [],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.042881,
+      "pagerank": 0.041468,
       "dependencies": [],
       "dependents": [
         "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture"
@@ -550,7 +558,7 @@
       "solvers": [],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.042881,
+      "pagerank": 0.041468,
       "dependencies": [],
       "dependents": [
         "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture"
@@ -584,7 +592,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.028134,
+      "pagerank": 0.027207,
       "dependencies": [],
       "dependents": [],
       "unresolved_hypotheses": [],
@@ -614,7 +622,7 @@
       "solvers": [],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.040091,
+      "pagerank": 0.03877,
       "dependencies": [],
       "dependents": [
         "Vault.NumberTheory.Goldbach.weak_goldbach_conjecture"
@@ -648,7 +656,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.028134,
+      "pagerank": 0.027207,
       "dependencies": [
         "Vault.NumberTheory.Goldbach.isPrime_five",
         "Vault.NumberTheory.Goldbach.isPrime_three"
@@ -685,7 +693,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.028134,
+      "pagerank": 0.027207,
       "dependencies": [
         "Vault.NumberTheory.Goldbach.isPrime_two"
       ],
@@ -719,7 +727,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.028134,
+      "pagerank": 0.027207,
       "dependencies": [
         "Vault.NumberTheory.Goldbach.isPrime_three"
       ],
@@ -751,7 +759,7 @@
       "solvers": [],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.040091,
+      "pagerank": 0.03877,
       "dependencies": [],
       "dependents": [
         "Vault.NumberTheory.Goldbach.goldbach_eight"
@@ -785,7 +793,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.075962,
+      "pagerank": 0.073459,
       "dependencies": [],
       "dependents": [
         "Vault.NumberTheory.Goldbach.goldbach_eight",
@@ -821,7 +829,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.052048,
+      "pagerank": 0.050333,
       "dependencies": [],
       "dependents": [
         "Vault.NumberTheory.Goldbach.goldbach_four"
@@ -855,7 +863,7 @@
       ],
       "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 0.028134,
+      "pagerank": 0.027207,
       "dependencies": [
         "Vault.NumberTheory.Goldbach.goldbach_conjecture",
         "Vault.NumberTheory.Goldbach.isPrime_three"
@@ -881,6 +889,14 @@
     }
   },
   "edges": [
+    [
+      "Vault.NumberTheory.Collatz.collatz_conjecture",
+      "Vault.NumberTheory.Collatz.collatz_odd"
+    ],
+    [
+      "Vault.NumberTheory.Collatz.collatz_conjecture",
+      "Vault.NumberTheory.Collatz.reachesOne_two_mul"
+    ],
     [
       "Vault.NumberTheory.Collatz.reachesOne_five",
       "Vault.NumberTheory.Collatz.reachesOne_four_mul_add_one"
@@ -953,11 +969,10 @@
   "users": {
     "YoshiKubo": {
       "username": "YoshiKubo",
-      "solver_score": 0.512007,
-      "verified_count": 12,
+      "solver_score": 0.489319,
+      "verified_count": 11,
       "verified_propositions": [
         "Vault.Init.add_comm_self",
-        "Vault.NumberTheory.Collatz.collatz_conjecture",
         "Vault.NumberTheory.Collatz.reachesOne_of_step",
         "Vault.NumberTheory.Collatz.reachesOne_one",
         "Vault.NumberTheory.Collatz.reachesOne_pow_two",

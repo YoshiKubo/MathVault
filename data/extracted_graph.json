@@ -15,7 +15,9 @@
    "has_direct_sorry": false,
    "disproof_type_valid": null,
    "disproof_of": null,
-   "dependencies": [],
+   "dependencies":
+   ["Vault.NumberTheory.Collatz.collatz_odd",
+    "Vault.NumberTheory.Collatz.reachesOne_two_mul"],
    "axioms": ["Quot.sound", "propext", "sorryAx"]},
   {"type_pretty":
    "∀ (k : Nat), Vault.NumberTheory.Collatz.ReachesOne (instHAdd.hAdd (instHMul.hMul 2 k) 1)",
