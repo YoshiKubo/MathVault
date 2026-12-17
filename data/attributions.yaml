@@ -4,6 +4,40 @@ propositions:
     solver: YoshiKubo
     solvers:
     - YoshiKubo
+  Vault.NumberTheory.Collatz.collatz_conjecture:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
+  Vault.NumberTheory.Collatz.collatz_odd:
+    author: YoshiKubo
+  Vault.NumberTheory.Collatz.reachesOne_five:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
+  Vault.NumberTheory.Collatz.reachesOne_four_mul_add_one:
+    author: YoshiKubo
+  Vault.NumberTheory.Collatz.reachesOne_of_step:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
+  Vault.NumberTheory.Collatz.reachesOne_one:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
+  Vault.NumberTheory.Collatz.reachesOne_pow_two:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
+  Vault.NumberTheory.Collatz.reachesOne_two_mul:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
   Vault.NumberTheory.ErdosStraus.erdos_straus_all_odd_ge_three:
     author: YoshiKubo
     solver: YoshiKubo
@@ -31,6 +65,40 @@ propositions:
   Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq5:
     author: YoshiKubo
   Vault.NumberTheory.ErdosStraus.erdos_straus_mul_of_holds:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
+  Vault.NumberTheory.Goldbach.goldbach_conjecture:
+    author: YoshiKubo
+  Vault.NumberTheory.Goldbach.goldbach_eight:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
+  Vault.NumberTheory.Goldbach.goldbach_four:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
+  Vault.NumberTheory.Goldbach.goldbach_six:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
+  Vault.NumberTheory.Goldbach.isPrime_five:
+    author: YoshiKubo
+  Vault.NumberTheory.Goldbach.isPrime_three:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
+  Vault.NumberTheory.Goldbach.isPrime_two:
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
+  Vault.NumberTheory.Goldbach.weak_goldbach_conjecture:
     author: YoshiKubo
     solver: YoshiKubo
     solvers:
