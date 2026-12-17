@@ -1,4 +1,6 @@
 propositions:
   Vault.Init.add_comm_self:
-    author: "YoshiKubo"
-    solver: "YoshiKubo"
+    author: YoshiKubo
+    solver: YoshiKubo
+    solvers:
+    - YoshiKubo
