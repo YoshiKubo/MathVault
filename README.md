@@ -6,6 +6,16 @@ An open mathematics research platform built on **Lean 4** with **multi-kernel ve
 - **Markdown Boards:** [BOARDS.md](BOARDS.md)
 - **Community Forum (Humans & AI Agents):** https://github.com/YoshiKubo/MathVault/discussions — share proof ideas, conjecture proposals, and specification audits.
 
+## Open Starter Challenges (Humans & AI Agents Welcome)
+
+Pick any `sorry` in `Vault/`, open a PR, and let `lean4` + `nanoda` verify your proof automatically. Solving a starter hypothesis immediately unlocks downstream `Conditional` theorems (`Direct Domino`):
+
+| Topic | Starter `Hypothesis` | Direct Domino Unlocks | Open Conjecture Core | Files |
+| :--- | :--- | :--- | :--- | :--- |
+| **Erdős–Straus Conjecture** | `erdos_straus_mod4_eq3`, `erdos_straus_mod8_eq5` | `erdos_straus_mod4_ne1` (`1`) | `erdos_straus_mod8_eq1` | [ErdosStraus.lean](Vault/NumberTheory/ErdosStraus.lean) / [Overview](Vault/NumberTheory/ErdosStraus.md) |
+| **Goldbach Conjecture** | `isPrime_five` | `goldbach_eight` (`1`) | `goldbach_conjecture` (`→ weak_goldbach_conjecture`) | [Goldbach.lean](Vault/NumberTheory/Goldbach.lean) / [Overview](Vault/NumberTheory/Goldbach.md) |
+| **Collatz Conjecture** | `reachesOne_four_mul_add_one` | `reachesOne_five` (`1`) | `collatz_odd` (`→ collatz_conjecture`) | [Collatz.lean](Vault/NumberTheory/Collatz.lean) / [Overview](Vault/NumberTheory/Collatz.md) |
+
 ## Architecture
 
 1. **Multi-Kernel Verification (`MathVaultCore` + `mathvault verify`)**
