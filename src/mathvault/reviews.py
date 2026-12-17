@@ -328,14 +328,30 @@ def compute_user_rankings(
         for s in prop.solvers:
             if s and s != "unknown":
                 ensure_user(s)
+        for s in prop.solver_weights:
+            if s and s != "unknown":
+                ensure_user(s)
 
-        # Solver スコア：Verified になった定理の PageRank を完遂者（finisher）＋途中前進者へ配分
+        # Solver スコア：Verified になった定理の PageRank を配分する
         if prop.machine_status == MachineStatus.VERIFIED:
+            # 1) solver_weights が明示されている場合はその比率（正規化）で配分する
+            positive_weights = {
+                k: v for k, v in prop.solver_weights.items() if k and k != "unknown" and v > 0
+            }
+            if positive_weights:
+                total_w = sum(positive_weights.values())
+                for name, w in positive_weights.items():
+                    user = ensure_user(name)
+                    user.solver_score += prop.pagerank * (w / total_w)
+                    user.verified_count += 1
+                    user.verified_propositions.append(prop.name)
+                continue
+
+            # 2) 通常時は自動計算：完遂者（finisher_share）＋途中前進者で均等割り
             finisher = prop.solver or prop.author
             if not finisher or finisher == "unknown":
                 finisher = None
 
-            # 関与した有効ユーザーを重複なしでまとめる
             contributors: list[str] = []
             for name in [*prop.solvers, finisher or ""]:
                 if name and name != "unknown" and name not in contributors:

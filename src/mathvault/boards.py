@@ -57,10 +57,13 @@ def load_attributions(path: Path | None) -> dict[str, dict[str, Any]]:
     for prop_name, entry in (raw.get("propositions") or {}).items():
         entry = entry or {}
         solvers_list = [str(s) for s in entry.get("solvers", []) if s]
+        weights_raw = entry.get("solver_weights") or {}
+        solver_weights = {str(k): float(v) for k, v in weights_raw.items() if float(v) > 0}
         attributions[str(prop_name)] = {
             "author": str(entry.get("author", "unknown")),
             "solver": str(entry["solver"]) if entry.get("solver") else "",
             "solvers": solvers_list,
+            "solver_weights": solver_weights,
         }
     return attributions
 
@@ -91,6 +94,7 @@ def aggregate_vault(
     authors: dict[str, str] = {}
     solvers: dict[str, str | None] = {}
     solver_lists: dict[str, list[str]] = {}
+    solver_weights_map: dict[str, dict[str, float]] = {}
     for prop in extracted:
         attr = attributions.get(prop.name, {})
         author = str(attr.get("author") or "unknown")
@@ -104,6 +108,7 @@ def aggregate_vault(
         authors[prop.name] = author
         solvers[prop.name] = solver
         solver_lists[prop.name] = prop_solvers
+        solver_weights_map[prop.name] = dict(attr.get("solver_weights") or {})
 
     # 3. レビュー台帳を時系列リプレイし、第2軸ステータスと Reviewer スコアを算出
     review_res = evaluate_reviews(
@@ -128,6 +133,7 @@ def aggregate_vault(
             author=authors[name],
             solver=solvers[name],
             solvers=solver_lists[name],
+            solver_weights=solver_weights_map[name],
             machine_status=graph_res.machine_statuses[name],
             review_status=rev.review_status,
             dispute_state=rev.dispute_state,

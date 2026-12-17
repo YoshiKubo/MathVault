@@ -85,3 +85,24 @@ def test_multi_solver_finisher_share_split():
     # finisher bob gets 0.5 + (0.5 / 2) = 0.75; intermediate alice gets 0.5 / 2 = 0.25
     assert users["bob"].solver_score == 0.75
     assert users["alice"].solver_score == 0.25
+
+
+def test_custom_solver_weights_override():
+    cfg = MathVaultConfig()
+    props = {
+        "Vault.FLT": PropositionState(
+            name="Vault.FLT",
+            module="Vault.NumberTheory",
+            type_pretty="FLT",
+            author="wiles",
+            solver="taylor",
+            solvers=["wiles", "taylor"],
+            solver_weights={"wiles": 0.85, "taylor": 0.15},
+            machine_status=MachineStatus.VERIFIED,
+            review_status=ReviewStatus.APPROVED,
+            pagerank=1.0,
+        ),
+    }
+    users = compute_user_rankings(props, {}, cfg)
+    assert users["wiles"].solver_score == 0.85
+    assert users["taylor"].solver_score == 0.15

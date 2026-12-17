@@ -364,6 +364,8 @@ class PropositionState:
     machine_status: MachineStatus
     review_status: ReviewStatus
     solvers: list[str] = field(default_factory=list)
+    # 歴史的大定理等で人間の合議により寄与比率を明示上書きしたい場合の任意マップ
+    solver_weights: dict[str, float] = field(default_factory=dict)
     dispute_state: DisputeState = DisputeState.NONE
     pagerank: float = 0.0
     dependencies: list[str] = field(default_factory=list)
@@ -400,6 +402,9 @@ class PropositionState:
             author=str(p.get("author", "unknown")),
             solver=p.get("solver"),
             solvers=list(p.get("solvers", [])),
+            solver_weights={
+                k: float(v) for k, v in (p.get("solver_weights") or {}).items()
+            },
             machine_status=MachineStatus(p["machine_status"]),
             review_status=ReviewStatus(p["review_status"]),
             dispute_state=DisputeState(p.get("dispute_state", "none")),
