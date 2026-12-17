@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-17T16:32:53+00:00",
+  "generated_at": "2026-12-17T16:43:39+00:00",
   "lean_version": "4.36.0",
   "summary": {
-    "total_propositions": 1,
+    "total_propositions": 9,
     "machine_counts": {
-      "Hypothesis": 0,
-      "Conditional": 0,
-      "Verified": 1,
+      "Hypothesis": 3,
+      "Conditional": 3,
+      "Verified": 3,
       "Disproved": 0
     },
     "review_counts": {
-      "Unreviewed": 1,
+      "Unreviewed": 9,
       "Approved": 0,
       "Disputed": 0
     },
@@ -29,8 +29,290 @@
       "solvers": [
         "YoshiKubo"
       ],
+      "solver_weights": {},
       "dispute_state": "none",
-      "pagerank": 1.0,
+      "pagerank": 0.078628,
+      "dependencies": [],
+      "dependents": [],
+      "unresolved_hypotheses": [],
+      "has_disproved_dependency": false,
+      "disproved_dependencies": [],
+      "disproof_of": null,
+      "disproved_by": null,
+      "unauthorized_axioms": [],
+      "direct_domino_count": 0,
+      "total_downstream_count": 0,
+      "approval_points": 0.0,
+      "approval_threshold": 100.0,
+      "approvers": {},
+      "dispute_initiator": null,
+      "dispute_reason": "",
+      "dispute_confirm_points": 0.0,
+      "dispute_reject_points": 0.0
+    },
+    "Vault.NumberTheory.ErdosStraus.erdos_straus_all_odd_ge_three": {
+      "name": "Vault.NumberTheory.ErdosStraus.erdos_straus_all_odd_ge_three",
+      "module": "Vault.NumberTheory.ErdosStraus",
+      "type_pretty": "∀ (k : Nat), GE.ge k 1 → Vault.NumberTheory.ErdosStraus.ErdosStrausHolds (instHAdd.hAdd (instHMul.hMul 2 k) 1)",
+      "author": "YoshiKubo",
+      "solver": "YoshiKubo",
+      "machine_status": "Conditional",
+      "review_status": "Unreviewed",
+      "solvers": [
+        "YoshiKubo"
+      ],
+      "solver_weights": {},
+      "dispute_state": "none",
+      "pagerank": 0.078628,
+      "dependencies": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture"
+      ],
+      "dependents": [],
+      "unresolved_hypotheses": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_eq3",
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq1",
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq5"
+      ],
+      "has_disproved_dependency": false,
+      "disproved_dependencies": [],
+      "disproof_of": null,
+      "disproved_by": null,
+      "unauthorized_axioms": [],
+      "direct_domino_count": 0,
+      "total_downstream_count": 0,
+      "approval_points": 0.0,
+      "approval_threshold": 100.0,
+      "approvers": {},
+      "dispute_initiator": null,
+      "dispute_reason": "",
+      "dispute_confirm_points": 0.0,
+      "dispute_reject_points": 0.0
+    },
+    "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture": {
+      "name": "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture",
+      "module": "Vault.NumberTheory.ErdosStraus",
+      "type_pretty": "∀ (n : Nat), GE.ge n 2 → Vault.NumberTheory.ErdosStraus.ErdosStrausHolds n",
+      "author": "YoshiKubo",
+      "solver": "YoshiKubo",
+      "machine_status": "Conditional",
+      "review_status": "Unreviewed",
+      "solvers": [
+        "YoshiKubo"
+      ],
+      "solver_weights": {},
+      "dispute_state": "none",
+      "pagerank": 0.145462,
+      "dependencies": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1",
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq1",
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq5"
+      ],
+      "dependents": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_all_odd_ge_three"
+      ],
+      "unresolved_hypotheses": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_eq3",
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq1",
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq5"
+      ],
+      "has_disproved_dependency": false,
+      "disproved_dependencies": [],
+      "disproof_of": null,
+      "disproved_by": null,
+      "unauthorized_axioms": [],
+      "direct_domino_count": 0,
+      "total_downstream_count": 0,
+      "approval_points": 0.0,
+      "approval_threshold": 100.0,
+      "approvers": {},
+      "dispute_initiator": null,
+      "dispute_reason": "",
+      "dispute_confirm_points": 0.0,
+      "dispute_reject_points": 0.0
+    },
+    "Vault.NumberTheory.ErdosStraus.erdos_straus_even": {
+      "name": "Vault.NumberTheory.ErdosStraus.erdos_straus_even",
+      "module": "Vault.NumberTheory.ErdosStraus",
+      "type_pretty": "∀ (k : Nat), GE.ge k 1 → Vault.NumberTheory.ErdosStraus.ErdosStrausHolds (instHMul.hMul 2 k)",
+      "author": "YoshiKubo",
+      "solver": "YoshiKubo",
+      "machine_status": "Verified",
+      "review_status": "Unreviewed",
+      "solvers": [
+        "YoshiKubo"
+      ],
+      "solver_weights": {},
+      "dispute_state": "none",
+      "pagerank": 0.129562,
+      "dependencies": [],
+      "dependents": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1"
+      ],
+      "unresolved_hypotheses": [],
+      "has_disproved_dependency": false,
+      "disproved_dependencies": [],
+      "disproof_of": null,
+      "disproved_by": null,
+      "unauthorized_axioms": [],
+      "direct_domino_count": 0,
+      "total_downstream_count": 0,
+      "approval_points": 0.0,
+      "approval_threshold": 100.0,
+      "approvers": {},
+      "dispute_initiator": null,
+      "dispute_reason": "",
+      "dispute_confirm_points": 0.0,
+      "dispute_reject_points": 0.0
+    },
+    "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_eq3": {
+      "name": "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_eq3",
+      "module": "Vault.NumberTheory.ErdosStraus",
+      "type_pretty": "∀ (k : Nat), Vault.NumberTheory.ErdosStraus.ErdosStrausHolds (instHAdd.hAdd (instHMul.hMul 4 k) 3)",
+      "author": "YoshiKubo",
+      "solver": null,
+      "machine_status": "Hypothesis",
+      "review_status": "Unreviewed",
+      "solvers": [],
+      "solver_weights": {},
+      "dispute_state": "none",
+      "pagerank": 0.129562,
+      "dependencies": [],
+      "dependents": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1"
+      ],
+      "unresolved_hypotheses": [],
+      "has_disproved_dependency": false,
+      "disproved_dependencies": [],
+      "disproof_of": null,
+      "disproved_by": null,
+      "unauthorized_axioms": [],
+      "direct_domino_count": 1,
+      "total_downstream_count": 3,
+      "approval_points": 0.0,
+      "approval_threshold": 100.0,
+      "approvers": {},
+      "dispute_initiator": null,
+      "dispute_reason": "",
+      "dispute_confirm_points": 0.0,
+      "dispute_reject_points": 0.0
+    },
+    "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1": {
+      "name": "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1",
+      "module": "Vault.NumberTheory.ErdosStraus",
+      "type_pretty": "∀ (n : Nat), GE.ge n 2 → Ne (instHMod.hMod n 4) 1 → Vault.NumberTheory.ErdosStraus.ErdosStrausHolds n",
+      "author": "YoshiKubo",
+      "solver": "YoshiKubo",
+      "machine_status": "Conditional",
+      "review_status": "Unreviewed",
+      "solvers": [
+        "YoshiKubo"
+      ],
+      "solver_weights": {},
+      "dispute_state": "none",
+      "pagerank": 0.119843,
+      "dependencies": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_even",
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_eq3"
+      ],
+      "dependents": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture"
+      ],
+      "unresolved_hypotheses": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_eq3"
+      ],
+      "has_disproved_dependency": false,
+      "disproved_dependencies": [],
+      "disproof_of": null,
+      "disproved_by": null,
+      "unauthorized_axioms": [],
+      "direct_domino_count": 0,
+      "total_downstream_count": 0,
+      "approval_points": 0.0,
+      "approval_threshold": 100.0,
+      "approvers": {},
+      "dispute_initiator": null,
+      "dispute_reason": "",
+      "dispute_confirm_points": 0.0,
+      "dispute_reject_points": 0.0
+    },
+    "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq1": {
+      "name": "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq1",
+      "module": "Vault.NumberTheory.ErdosStraus",
+      "type_pretty": "∀ (k : Nat), GE.ge k 1 → Vault.NumberTheory.ErdosStraus.ErdosStrausHolds (instHAdd.hAdd (instHMul.hMul 8 k) 1)",
+      "author": "YoshiKubo",
+      "solver": null,
+      "machine_status": "Hypothesis",
+      "review_status": "Unreviewed",
+      "solvers": [],
+      "solver_weights": {},
+      "dispute_state": "none",
+      "pagerank": 0.119843,
+      "dependencies": [],
+      "dependents": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture"
+      ],
+      "unresolved_hypotheses": [],
+      "has_disproved_dependency": false,
+      "disproved_dependencies": [],
+      "disproof_of": null,
+      "disproved_by": null,
+      "unauthorized_axioms": [],
+      "direct_domino_count": 0,
+      "total_downstream_count": 2,
+      "approval_points": 0.0,
+      "approval_threshold": 100.0,
+      "approvers": {},
+      "dispute_initiator": null,
+      "dispute_reason": "",
+      "dispute_confirm_points": 0.0,
+      "dispute_reject_points": 0.0
+    },
+    "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq5": {
+      "name": "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq5",
+      "module": "Vault.NumberTheory.ErdosStraus",
+      "type_pretty": "∀ (k : Nat), Vault.NumberTheory.ErdosStraus.ErdosStrausHolds (instHAdd.hAdd (instHMul.hMul 8 k) 5)",
+      "author": "YoshiKubo",
+      "solver": null,
+      "machine_status": "Hypothesis",
+      "review_status": "Unreviewed",
+      "solvers": [],
+      "solver_weights": {},
+      "dispute_state": "none",
+      "pagerank": 0.119843,
+      "dependencies": [],
+      "dependents": [
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture"
+      ],
+      "unresolved_hypotheses": [],
+      "has_disproved_dependency": false,
+      "disproved_dependencies": [],
+      "disproof_of": null,
+      "disproved_by": null,
+      "unauthorized_axioms": [],
+      "direct_domino_count": 0,
+      "total_downstream_count": 2,
+      "approval_points": 0.0,
+      "approval_threshold": 100.0,
+      "approvers": {},
+      "dispute_initiator": null,
+      "dispute_reason": "",
+      "dispute_confirm_points": 0.0,
+      "dispute_reject_points": 0.0
+    },
+    "Vault.NumberTheory.ErdosStraus.erdos_straus_mul_of_holds": {
+      "name": "Vault.NumberTheory.ErdosStraus.erdos_straus_mul_of_holds",
+      "module": "Vault.NumberTheory.ErdosStraus",
+      "type_pretty": "∀ (n m : Nat),\n  GE.ge m 1 →\n    Vault.NumberTheory.ErdosStraus.ErdosStrausHolds n →\n      Vault.NumberTheory.ErdosStraus.ErdosStrausHolds (instHMul.hMul m n)",
+      "author": "YoshiKubo",
+      "solver": "YoshiKubo",
+      "machine_status": "Verified",
+      "review_status": "Unreviewed",
+      "solvers": [
+        "YoshiKubo"
+      ],
+      "solver_weights": {},
+      "dispute_state": "none",
+      "pagerank": 0.078628,
       "dependencies": [],
       "dependents": [],
       "unresolved_hypotheses": [],
@@ -50,14 +332,41 @@
       "dispute_reject_points": 0.0
     }
   },
-  "edges": [],
+  "edges": [
+    [
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_all_odd_ge_three",
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture"
+    ],
+    [
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture",
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1"
+    ],
+    [
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture",
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq1"
+    ],
+    [
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_conjecture",
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq5"
+    ],
+    [
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1",
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_even"
+    ],
+    [
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1",
+      "Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_eq3"
+    ]
+  ],
   "users": {
     "YoshiKubo": {
       "username": "YoshiKubo",
-      "solver_score": 1.0,
-      "verified_count": 1,
+      "solver_score": 0.286818,
+      "verified_count": 3,
       "verified_propositions": [
-        "Vault.Init.add_comm_self"
+        "Vault.Init.add_comm_self",
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_even",
+        "Vault.NumberTheory.ErdosStraus.erdos_straus_mul_of_holds"
       ],
       "reviewer_score": 40.0,
       "base_score": 10.0,
