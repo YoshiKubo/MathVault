@@ -54,6 +54,14 @@ def disproofCandidateName (env : Environment) (name : Name) : Option Name :=
       none
   | _ => none
 
+/-- `ConstantInfo` から証明項・本体式を取り出す（`thmInfo` / `defnInfo` / `opaqueInfo` すべてに対応）。 -/
+def constantValue? (info : ConstantInfo) : Option Expr :=
+  match info with
+  | .thmInfo v => some v.value
+  | .defnInfo v => some v.value
+  | .opaqueInfo v => some v.value
+  | _ => none
+
 /-- 対象定理の証明項を辿り、
     1) 直接依存している他の追跡対象 `Vault.*` 定理一覧
     2) 自身の証明（または非追跡の内部補助定義／`._proof_*`）に `sorryAx` が含まれるか
@@ -83,7 +91,7 @@ partial def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (
                 go rest visited (depsSet.insert c) (depsArr.push c) hasSorry
             else
               -- `._proof_*` や補助 `def` は中を展開して隠れた `sorryAx` を検査する
-              let used := match info.value? with
+              let used := match constantValue? info with
                 | some v => v.getUsedConstants.toList
                 | none => []
               go (used ++ rest) visited depsSet depsArr hasSorry
@@ -98,7 +106,7 @@ partial def collectDirectSorryAndDeps (env : Environment) (prefixStr : String) (
           if c != root && isLocal then
             let used := match env.find? c with
               | some info =>
-                match info.value? with
+                match constantValue? info with
                 | some v => v.getUsedConstants.toList
                 | none => []
               | none => []

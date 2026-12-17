@@ -134,7 +134,8 @@ def analyze_graph(
         chain = {prop.name} | trans_deps[prop.name]
         chain_is_clean = True
         for node_name in chain:
-            if by_name[node_name].has_direct_sorry or unauthorized_axioms[node_name]:
+            node = by_name[node_name]
+            if node.has_direct_sorry or "sorryAx" in node.axioms or unauthorized_axioms[node_name]:
                 chain_is_clean = False
                 break
         if chain_is_clean:
@@ -169,7 +170,8 @@ def analyze_graph(
         unresolved_hypotheses[name] = dep_hyps
         disproved_dependencies[name] = dep_disproved
 
-        if dep_hyps or dep_disproved:
+        # 内部補助定義などで依存辺が隠れても sorryAx を含む命題は Verified にしない
+        if dep_hyps or dep_disproved or "sorryAx" in prop.axioms:
             machine_statuses[name] = MachineStatus.CONDITIONAL
         else:
             machine_statuses[name] = MachineStatus.VERIFIED

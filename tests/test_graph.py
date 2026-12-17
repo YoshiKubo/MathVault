@@ -132,6 +132,22 @@ def test_unauthorized_axiom_prevents_verified():
     assert res.machine_statuses["Vault.Cheated"] == MachineStatus.CONDITIONAL
 
 
+def test_sorry_axiom_never_verified_even_without_tracked_dep():
+    cfg = MathVaultConfig()
+    props = [
+        ExtractedProposition(
+            name="Vault.HiddenSorry",
+            module="Vault.Test",
+            type_pretty="P",
+            dependencies=[],
+            axioms=["sorryAx"],
+            has_direct_sorry=False,
+        )
+    ]
+    res = analyze_graph(props, cfg)
+    assert res.machine_statuses["Vault.HiddenSorry"] == MachineStatus.CONDITIONAL
+
+
 def test_empty_graph():
     res = analyze_graph([], MathVaultConfig())
     assert res.pageranks == {}
