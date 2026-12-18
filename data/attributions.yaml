@@ -11,6 +11,8 @@ propositions:
     - YoshiKubo
   Vault.NumberTheory.Collatz.collatz_odd:
     author: YoshiKubo
+    solvers:
+    - YoshiKubo
   Vault.NumberTheory.Collatz.reachesOne_five:
     author: YoshiKubo
     solver: YoshiKubo
@@ -18,6 +20,8 @@ propositions:
     - YoshiKubo
   Vault.NumberTheory.Collatz.reachesOne_four_mul_add_one:
     author: YoshiKubo
+    solvers:
+    - YoshiKubo
   Vault.NumberTheory.Collatz.reachesOne_of_step:
     author: YoshiKubo
     solver: YoshiKubo
@@ -55,6 +59,8 @@ propositions:
     - YoshiKubo
   Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_eq3:
     author: YoshiKubo
+    solvers:
+    - YoshiKubo
   Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1:
     author: YoshiKubo
     solver: YoshiKubo
@@ -62,8 +68,12 @@ propositions:
     - YoshiKubo
   Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq1:
     author: YoshiKubo
+    solvers:
+    - YoshiKubo
   Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq5:
     author: YoshiKubo
+    solvers:
+    - YoshiKubo
   Vault.NumberTheory.ErdosStraus.erdos_straus_mul_of_holds:
     author: YoshiKubo
     solver: YoshiKubo
@@ -71,6 +81,8 @@ propositions:
     - YoshiKubo
   Vault.NumberTheory.Goldbach.goldbach_conjecture:
     author: YoshiKubo
+    solvers:
+    - YoshiKubo
   Vault.NumberTheory.Goldbach.goldbach_eight:
     author: YoshiKubo
     solver: YoshiKubo
@@ -88,6 +100,8 @@ propositions:
     - YoshiKubo
   Vault.NumberTheory.Goldbach.isPrime_five:
     author: YoshiKubo
+    solvers:
+    - YoshiKubo
   Vault.NumberTheory.Goldbach.isPrime_three:
     author: YoshiKubo
     solver: YoshiKubo
