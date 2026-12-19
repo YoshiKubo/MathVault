@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T03:36:21+00:00",
+  "generated_at": "2026-12-19T03:31:04+00:00",
   "lean_version": "4.36.0",
   "summary": {
     "total_propositions": 25,
@@ -15,7 +15,7 @@
       "Disputed": 0
     },
     "disproved_dependency_warnings": 0,
-    "total_users": 1
+    "total_users": 2
   },
   "propositions": {
     "Vault.Init.add_comm_self": {
@@ -104,7 +104,8 @@
       "machine_status": "Hypothesis",
       "review_status": "Unreviewed",
       "solvers": [
-        "YoshiKubo"
+        "YoshiKubo",
+        "mathvault-bot"
       ],
       "solver_weights": {},
       "dispute_state": "none",
@@ -183,7 +184,8 @@
       "machine_status": "Hypothesis",
       "review_status": "Unreviewed",
       "solvers": [
-        "YoshiKubo"
+        "YoshiKubo",
+        "mathvault-bot"
       ],
       "solver_weights": {},
       "dispute_state": "none",
@@ -505,7 +507,8 @@
       "machine_status": "Hypothesis",
       "review_status": "Unreviewed",
       "solvers": [
-        "YoshiKubo"
+        "YoshiKubo",
+        "mathvault-bot"
       ],
       "solver_weights": {},
       "dispute_state": "none",
@@ -586,7 +589,8 @@
       "machine_status": "Hypothesis",
       "review_status": "Unreviewed",
       "solvers": [
-        "YoshiKubo"
+        "YoshiKubo",
+        "mathvault-bot"
       ],
       "solver_weights": {},
       "dispute_state": "none",
@@ -624,7 +628,8 @@
       "machine_status": "Hypothesis",
       "review_status": "Unreviewed",
       "solvers": [
-        "YoshiKubo"
+        "YoshiKubo",
+        "mathvault-bot"
       ],
       "solver_weights": {},
       "dispute_state": "none",
@@ -698,7 +703,8 @@
       "machine_status": "Hypothesis",
       "review_status": "Unreviewed",
       "solvers": [
-        "YoshiKubo"
+        "YoshiKubo",
+        "mathvault-bot"
       ],
       "solver_weights": {},
       "dispute_state": "none",
@@ -853,7 +859,8 @@
       "machine_status": "Hypothesis",
       "review_status": "Unreviewed",
       "solvers": [
-        "YoshiKubo"
+        "YoshiKubo",
+        "mathvault-bot"
       ],
       "solver_weights": {},
       "dispute_state": "none",
@@ -1106,6 +1113,18 @@
       "credentials": [
         "MathVault maintainer"
       ]
+    },
+    "mathvault-bot": {
+      "username": "mathvault-bot",
+      "solver_score": 0.0,
+      "verified_count": 0,
+      "verified_propositions": [],
+      "reviewer_score": 10.0,
+      "base_score": 10.0,
+      "external_boost": 0.0,
+      "community_delta": 0.0,
+      "penalties": 0.0,
+      "credentials": []
     }
   }
 }

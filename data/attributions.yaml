@@ -13,6 +13,7 @@ propositions:
     author: YoshiKubo
     solvers:
     - YoshiKubo
+    - mathvault-bot
   Vault.NumberTheory.Collatz.reachesOne_five:
     author: YoshiKubo
     solver: YoshiKubo
@@ -22,6 +23,7 @@ propositions:
     author: YoshiKubo
     solvers:
     - YoshiKubo
+    - mathvault-bot
   Vault.NumberTheory.Collatz.reachesOne_of_step:
     author: YoshiKubo
     solver: YoshiKubo
@@ -61,6 +63,7 @@ propositions:
     author: YoshiKubo
     solvers:
     - YoshiKubo
+    - mathvault-bot
   Vault.NumberTheory.ErdosStraus.erdos_straus_mod4_ne1:
     author: YoshiKubo
     solver: YoshiKubo
@@ -70,10 +73,12 @@ propositions:
     author: YoshiKubo
     solvers:
     - YoshiKubo
+    - mathvault-bot
   Vault.NumberTheory.ErdosStraus.erdos_straus_mod8_eq5:
     author: YoshiKubo
     solvers:
     - YoshiKubo
+    - mathvault-bot
   Vault.NumberTheory.ErdosStraus.erdos_straus_mul_of_holds:
     author: YoshiKubo
     solver: YoshiKubo
@@ -83,6 +88,7 @@ propositions:
     author: YoshiKubo
     solvers:
     - YoshiKubo
+    - mathvault-bot
   Vault.NumberTheory.Goldbach.goldbach_eight:
     author: YoshiKubo
     solver: YoshiKubo
@@ -102,6 +108,7 @@ propositions:
     author: YoshiKubo
     solvers:
     - YoshiKubo
+    - mathvault-bot
   Vault.NumberTheory.Goldbach.isPrime_three:
     author: YoshiKubo
     solver: YoshiKubo
